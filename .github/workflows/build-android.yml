@@ -1,0 +1,55 @@
+name: Build Aljazeera Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare Android project
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          npx cap add android
+
+      - name: Set minimum Android version
+        run: |
+          sed -i 's/minSdkVersion = 23/minSdkVersion = 29/' android/variables.gradle || true
+          sed -i 's/minSdkVersion = 22/minSdkVersion = 29/' android/variables.gradle || true
+
+      - name: Sync Android
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aljazeera-maintenance-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
