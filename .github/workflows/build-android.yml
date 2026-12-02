@@ -18,49 +18,46 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
-      # 1. Download source code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
-      # 3. Install Java
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      # 4. Cache Gradle dependencies
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      # 5. Install project dependencies
-      - name: Install dependencies
-        run: npm install
+      - name: Check project files
+        run: |
+          echo "Checking project files..."
+          test -f package.json
+          test -f index.html
 
-      # 6. Prepare web application
-      - name: Prepare web files
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web application
         run: |
           mkdir -p www
           cp index.html www/index.html
 
-      # 7. Create Android project if missing
       - name: Prepare Android project
         run: |
           if [ ! -d android ]; then
             npx cap add android
           fi
 
-      # 8. Set Android minimum SDK
       - name: Set minimum Android version
         run: |
           if [ -f android/variables.gradle ]; then
@@ -68,11 +65,9 @@ jobs:
             sed -i 's/minSdkVersion = 22/minSdkVersion = 29/g' android/variables.gradle
           fi
 
-      # 9. Synchronize Android
       - name: Sync Android
         run: npx cap sync android
 
-      # 10. Build APK with automatic retries
       - name: Build APK with retries
         run: |
           cd android
@@ -81,14 +76,14 @@ jobs:
           for attempt in 1 2 3; do
             echo "Build attempt $attempt of 3"
 
-            if ./gradlew --no-daemon --max-workers=2 assembleDebug; then
+            if ./gradlew --no-daemon --max-workers=2 --retry 3 assembleDebug; then
               echo "APK build completed successfully"
               exit 0
             fi
 
             if [ "$attempt" -lt 3 ]; then
               WAIT=$((attempt * 60))
-              echo "Build failed. Waiting $WAIT seconds before retry..."
+              echo "Waiting $WAIT seconds before retry..."
               sleep "$WAIT"
             fi
           done
@@ -96,7 +91,6 @@ jobs:
           echo "All build attempts failed"
           exit 1
 
-      # 11. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -104,3 +98,5 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+defaults:
+  
