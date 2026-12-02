@@ -1,904 +1,465 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="description" content="نظام إدارة الصيانة الوقائية لمعدات شركة الجزيرة للموارد البحرية">
-<title>الجزيرة للصيانة</title>
-
+<title>الجزيرة | إدارة صيانة المعدات</title>
 <script src="https://cdn.tailwindcss.com"></script>
-
 <style>
-*{box-sizing:border-box}
-body{font-family:system-ui;background:#f1f5f9;color:#1e293b}
-.card{background:white;border-radius:15px;padding:15px;box-shadow:0 2px 8px #0000000d}
-input,select,textarea{
- width:100%;padding:11px;border:1px solid #cbd5e1;
- border-radius:9px;margin-top:7px;background:white
-}
-input:focus,select:focus,textarea:focus{
- outline:2px solid #99f6e4;border-color:#0f766e
-}
-.btn{background:#0f766e;color:white;padding:12px;border-radius:9px;width:100%;font-weight:bold}
-.btn:disabled{opacity:.5}
-.btn2{background:#1e293b;color:white;padding:9px 13px;border-radius:8px}
-.tab{padding:10px 13px;border-radius:20px;background:#e2e8f0;font-weight:bold;white-space:nowrap}
-.tab.active{background:#0f766e;color:white}
-.badge{font-size:12px;padding:4px 9px;border-radius:20px;font-weight:bold}
-.hidden{display:none!important}
-label{display:block;margin-top:12px;font-size:13px;font-weight:600}
-.muted{color:#64748b;font-size:13px}
+:root{color-scheme:light}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f1f5f9;color:#0f172a}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;box-shadow:0 2px 8px #0f172a0a}
+.field{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:11px;margin-top:6px;background:#fff}
+.btn{background:#0f766e;color:#fff;border-radius:10px;padding:11px 14px;font-weight:700}
+.btn:disabled{opacity:.5}.btn-secondary{background:#e2e8f0;color:#0f172a;border-radius:10px;padding:9px 12px;font-weight:600}
+.btn-danger{background:#b91c1c;color:#fff;border-radius:10px;padding:9px 12px}
+.tab{white-space:nowrap;border-radius:999px;background:#e2e8f0;padding:9px 14px;font-weight:700}
+.tab.active{background:#0f766e;color:#fff}.hidden{display:none!important}
+.badge{display:inline-block;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700;background:#e2e8f0}
+label{display:block;margin-top:10px;font-size:13px;font-weight:600;color:#475569}
+button{cursor:pointer}button:focus,input:focus,select:focus,textarea:focus{outline:2px solid #5eead4;outline-offset:1px}
+pre{white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
-
 <body>
-<div class="max-w-5xl mx-auto p-3 pb-10">
-
-<header class="card flex justify-between items-center gap-2">
- <div>
-  <h1 class="text-xl font-black">🛠️ الجزيرة للصيانة</h1>
-  <p class="text-sm text-gray-500">شركة الجزيرة للموارد البحرية - الحديدة</p>
-  <p class="text-xs text-gray-400 mt-1">إدارة معدات التجميد والتبريد</p>
- </div>
- <div class="text-left">
-  <span id="status" class="badge bg-yellow-100 text-yellow-800">جاري الفحص</span>
-  <p id="userEmail" class="text-xs mt-2">لم يتم تسجيل الدخول</p>
- </div>
+<main class="max-w-5xl mx-auto p-3 sm:p-5">
+<header class="card flex flex-wrap justify-between items-center gap-3">
+ <div><h1 class="text-xl font-black">🛠️ الجزيرة - صيانة المعدات</h1><p class="text-sm text-slate-500">شركة الجزيرة للموارد البحرية | الحديدة</p></div>
+ <div class="text-left"><span id="connection" class="badge">جارٍ التحقق من الاتصال</span><p class="text-xs mt-2">المستخدم: <b id="userLabel">غير مسجل</b></p><button id="logoutBtn" class="btn-secondary mt-2 hidden">تسجيل الخروج</button></div>
 </header>
 
-<!-- تسجيل الدخول -->
-<section id="loginBox" class="card mt-4">
- <h2 class="font-bold text-lg">🔐 تسجيل الدخول</h2>
- <p class="muted mt-1">الدخول للموظفين المصرح لهم فقط</p>
-
- <form id="loginForm">
-  <label>البريد الإلكتروني</label>
-  <input id="email" type="email" required
-   autocomplete="username"
-   value="gameelgamal86@gmail.com">
-
-  <label>كلمة المرور</label>
-  <input id="password" type="password" required
-   autocomplete="current-password"
-   placeholder="أدخل كلمة المرور">
-
-  <button id="loginButton" class="btn mt-4" type="submit">دخول</button>
+<section id="loginPanel" class="card max-w-md mx-auto mt-5">
+ <h2 class="text-lg font-bold">تسجيل الدخول</h2>
+ <p class="text-sm text-slate-500 mt-1">الدخول للمستخدمين المعتمدين فقط. لا يوجد دخول كضيف.</p>
+ <form id="loginForm" class="mt-3">
+  <label for="email">البريد الإلكتروني</label><input class="field" id="email" type="email" autocomplete="username" required value="gameelgamal86@gmail.com">
+  <label for="password">كلمة المرور</label><input class="field" id="password" type="password" autocomplete="current-password" required>
+  <button class="btn w-full mt-4" id="loginBtn" type="submit">دخول آمن</button>
+  <p id="loginError" class="text-sm text-red-700 mt-3" role="alert"></p>
  </form>
- <p id="loginError" class="text-sm text-red-600 mt-3"></p>
 </section>
 
-<!-- التطبيق -->
-<main id="appBox" class="hidden">
-
- <div class="card mt-3 flex justify-between items-center gap-2">
-  <div>
-   <p class="font-bold" id="welcome">مرحباً بك</p>
-   <p class="muted" id="syncInfo">حالة المزامنة غير معروفة</p>
-  </div>
-  <button id="refreshButton" class="btn2">↻ تحديث</button>
- </div>
-
- <nav class="flex gap-2 mt-3 overflow-x-auto pb-2">
-  <button class="tab active" data-tab="equip">المعدات</button>
-  <button class="tab" data-tab="add">إضافة معدة</button>
+<section id="application" class="hidden">
+ <nav class="flex gap-2 overflow-x-auto py-3" aria-label="أقسام التطبيق">
+  <button class="tab active" data-tab="equipment">المعدات</button>
+  <button class="tab admin-only" data-tab="addEquipment">إضافة معدة</button>
   <button class="tab" data-tab="plans">خطط الصيانة</button>
   <button class="tab" data-tab="tasks">المهام</button>
   <button class="tab" data-tab="reports">التقارير</button>
  </nav>
 
- <!-- المعدات -->
- <section id="tab-equip" class="mt-3">
+ <section id="view-equipment" class="view">
+  <div class="card grid sm:grid-cols-2 gap-2">
+   <input id="searchEquipment" class="field mt-0" placeholder="ابحث باسم المعدة أو رقمها">
+   <select id="statusFilter" class="field mt-0"><option value="">كل الحالات</option><option>تعمل</option><option>تحت الصيانة</option><option>متوقفة</option><option>تحتاج صيانة</option></select>
+  </div>
+  <div id="equipmentList" class="grid md:grid-cols-2 gap-3 mt-3"></div>
+ </section>
+
+ <section id="view-addEquipment" class="view hidden admin-only">
   <div class="card">
-   <h2 class="font-bold">قائمة معدات الشركة</h2>
-   <input id="search" placeholder="ابحث باسم المعدة أو رقمها أو موديلها">
-   <select id="filterStatus">
-    <option value="">كل الحالات</option>
-    <option value="تعمل">تعمل</option>
-    <option value="تحت الصيانة">تحت الصيانة</option>
-    <option value="متوقفة">متوقفة</option>
-    <option value="تحتاج صيانة">تحتاج صيانة</option>
-   </select>
-   <p id="equipmentCount" class="muted mt-2">عدد المعدات: 0</p>
-  </div>
-  <div id="equipList" class="grid md:grid-cols-2 gap-3 mt-3"></div>
- </section>
-
- <!-- إضافة معدة -->
- <section id="tab-add" class="hidden mt-3">
-  <div class="card">
-   <h2 class="font-bold text-lg">➕ تسجيل معدة جديدة</h2>
-
-   <label>اسم المعدة *</label>
-   <input id="eqName" placeholder="مثال: مصنع الثلج">
-
-   <label>رقم المعدة</label>
-   <input id="eqCode" placeholder="مثال: ICE-01">
-
-   <label>الشركة المصنعة والموديل</label>
-   <input id="eqType" placeholder="مثال: SABROE CMO-24">
-
-   <label>نوع وسيط التبريد</label>
-   <input id="eqGas" placeholder="مثال: R717">
-
-   <label>الموقع</label>
-   <input id="eqLocation" placeholder="موقع المعدة">
-
-   <label>الحالة</label>
-   <select id="eqStatus">
-    <option>تعمل</option>
-    <option>تحت الصيانة</option>
-    <option>متوقفة</option>
-    <option>تحتاج صيانة</option>
-   </select>
-
-   <label>آخر صيانة</label>
-   <input id="eqLast" type="date">
-
-   <label>الصيانة القادمة</label>
-   <input id="eqNext" type="date">
-
-   <label>ملاحظات فنية</label>
-   <textarea id="eqNotes" rows="3"></textarea>
-
-   <button id="saveEquipment" class="btn mt-4">حفظ المعدة</button>
+   <h2 class="font-bold text-lg">إضافة معدة جديدة</h2>
+   <form id="equipmentForm">
+    <label>اسم المعدة *</label><input class="field" id="eqName" required>
+    <label>رقم المعدة / الكود</label><input class="field" id="eqCode">
+    <label>الشركة المصنعة / الموديل</label><input class="field" id="eqModel">
+    <label>نوع المعدة</label><input class="field" id="eqType">
+    <label>الموقع</label><input class="field" id="eqLocation">
+    <label>وسيط التبريد</label><input class="field" id="eqRefrigerant">
+    <label>الحالة</label><select class="field" id="eqStatus"><option>تعمل</option><option>تحت الصيانة</option><option>متوقفة</option><option>تحتاج صيانة</option></select>
+    <label>تاريخ آخر صيانة</label><input class="field" id="eqLast" type="date">
+    <label>تاريخ الصيانة القادمة</label><input class="field" id="eqNext" type="date">
+    <label>ملاحظات</label><textarea class="field" id="eqNotes" rows="3"></textarea>
+    <button class="btn w-full mt-4" type="submit">حفظ المعدة</button>
+   </form>
   </div>
  </section>
 
- <!-- الخطط -->
- <section id="tab-plans" class="hidden mt-3">
-  <div class="card">
-   <h2 class="font-bold text-lg">📅 خطط الصيانة الوقائية</h2>
-
-   <label>اسم الخطة *</label>
-   <input id="planTitle" placeholder="مثال: خطة الصيانة الشهرية - مصنع الثلج">
-
-   <label>رقم المعدة *</label>
-   <input id="planCode" placeholder="مثال: ICE-01">
-
-   <label>دورية الصيانة</label>
-   <select id="planFreq">
-    <option value="أسبوعية">أسبوعية</option>
-    <option value="شهرية" selected>شهرية</option>
-    <option value="كل 3 أشهر">كل 3 أشهر</option>
-    <option value="سنوية">سنوية</option>
-   </select>
-
-   <label>تاريخ الخطة</label>
-   <input id="planDate" type="date">
-
-   <button id="savePlan" class="btn mt-4">حفظ الخطة</button>
+ <section id="view-plans" class="view hidden">
+  <div class="card admin-only">
+   <h2 class="font-bold text-lg">إنشاء خطة صيانة</h2>
+   <form id="planForm">
+    <label>اسم الخطة *</label><input class="field" id="planName" required placeholder="مثال: خطة الصيانة الشهرية">
+    <label>رقم المعدة *</label><input class="field" id="planEquipmentNumber" required placeholder="مثال: ICE-01">
+    <label>التكرار</label><select class="field" id="planFrequency"><option value="monthly">شهري</option><option value="weekly">أسبوعي</option><option value="quarterly">كل 3 أشهر</option><option value="yearly">سنوي</option></select>
+    <label>تاريخ بدء الخطة</label><input class="field" id="planDate" type="date">
+    <label>المسؤول</label><input class="field" id="planAssigned" placeholder="اسم المسؤول">
+    <button class="btn w-full mt-4" type="submit">حفظ الخطة</button>
+   </form>
   </div>
-
-  <h3 class="font-bold mt-4 mb-2">الخطط المسجلة</h3>
-  <div id="planList" class="grid gap-3"></div>
+  <div id="plansList" class="grid gap-3 mt-3"></div>
  </section>
 
- <!-- المهام -->
- <section id="tab-tasks" class="hidden mt-3">
-  <div class="card">
-   <h2 class="font-bold text-lg">🔧 مهام الصيانة</h2>
-   <p class="muted mt-2">
-    عرض المهام المسجلة داخل مستندات خطط الصيانة.
-   </p>
+ <section id="view-tasks" class="view hidden">
+  <div class="card admin-only">
+   <h2 class="font-bold text-lg">إضافة مهام إلى خطة</h2>
+   <form id="taskForm">
+    <label>الخطة *</label><select class="field" id="taskPlan" required><option value="">اختر الخطة</option></select>
+    <label>وصف المهمة *</label><input class="field" id="taskDescription" required placeholder="مثال: فحص مستوى الزيت">
+    <label>الأولوية</label><select class="field" id="taskPriority"><option>عادية</option><option>مهمة</option><option>عاجلة</option></select>
+    <button class="btn w-full mt-4" type="submit">إضافة المهمة</button>
+   </form>
   </div>
-  <div id="taskList" class="grid gap-3 mt-3"></div>
+  <div id="tasksList" class="grid gap-3 mt-3"></div>
  </section>
 
- <!-- التقارير -->
- <section id="tab-reports" class="hidden mt-3">
-  <div class="grid grid-cols-3 gap-2 text-center">
-   <div class="card">
-    <h2 id="cTotal" class="text-2xl font-black">0</h2>
-    <p class="text-xs">المعدات</p>
-   </div>
-   <div class="card">
-    <h2 id="cWork" class="text-2xl font-black text-green-600">0</h2>
-    <p class="text-xs">تعمل</p>
-   </div>
-   <div class="card">
-    <h2 id="cNeed" class="text-2xl font-black text-red-600">0</h2>
-    <p class="text-xs">تحتاج صيانة أو متوقفة</p>
-   </div>
+ <section id="view-reports" class="view hidden">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+   <div class="card"><div id="reportTotal" class="text-2xl font-black">0</div><p class="text-sm">إجمالي المعدات</p></div>
+   <div class="card"><div id="reportWorking" class="text-2xl font-black text-green-700">0</div><p class="text-sm">تعمل</p></div>
+   <div class="card"><div id="reportRepair" class="text-2xl font-black text-amber-700">0</div><p class="text-sm">تحت الصيانة</p></div>
+   <div class="card"><div id="reportStopped" class="text-2xl font-black text-red-700">0</div><p class="text-sm">متوقفة / تحتاج صيانة</p></div>
   </div>
-
-  <div class="card mt-3">
-   <h3 class="font-bold">مواعيد الصيانة القادمة خلال 14 يوماً</h3>
-   <div id="soonList" class="mt-2"></div>
-  </div>
-
-  <div class="card mt-3">
-   <h3 class="font-bold">ملخص الخطط</h3>
-   <p id="planCount" class="mt-2">عدد الخطط: 0</p>
-   <p id="taskCount" class="mt-2">عدد المهام: 0</p>
-  </div>
+  <div class="card mt-3"><h3 class="font-bold">الصيانة المستحقة خلال 14 يوماً</h3><div id="dueList" class="mt-2 text-sm"></div></div>
  </section>
+</section>
 
- <button id="logout" class="btn2 mt-5">تسجيل الخروج</button>
+<div id="toast" class="fixed bottom-4 inset-x-4 mx-auto max-w-md hidden rounded-xl bg-slate-900 text-white p-3 text-center shadow-lg" role="status"></div>
 </main>
 
-<footer class="text-center text-xs text-gray-400 mt-8">
- نظام إدارة الصيانة الوقائية - شركة الجزيرة للموارد البحرية
-</footer>
-</div>
-
 <script type="module">
-
-import { initializeApp } from
- "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
- initializeFirestore,
- persistentLocalCache,
- collection,
- addDoc,
- getDocs,
- getDocsFromCache,
- doc,
- getDoc,
- getDocFromCache,
- updateDoc,
- serverTimestamp
-} from
- "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, addDoc, getDocs, getDocsFromCache, getDocFromCache, doc, getDoc, updateDoc,
+  deleteDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
- getAuth,
- signInWithEmailAndPassword,
- onAuthStateChanged,
- signOut,
- setPersistence,
- browserLocalPersistence
-} from
- "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  getAuth, setPersistence, browserLocalPersistence,
+  signInWithEmailAndPassword, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-
-/* إعدادات مشروع Firebase الحالي */
 const firebaseConfig = {
- apiKey: "AIzaSyBPNkMCqJ1iuDwJXpvCXpM60_xmW-PcaKw",
- authDomain: "aljazeera-maintenance.firebaseapp.com",
- projectId: "aljazeera-maintenance",
- storageBucket: "aljazeera-maintenance.firebasestorage.app",
- messagingSenderId: "632421407368",
- appId: "1:632421407368:web:53da009c84c09abde91d3d",
- measurementId: "G-B5SXD1FSWB"
+  apiKey: "AIzaSyBPNkMCqJ1iuDwJXpvCXpM60_xmW-PcaKw",
+  authDomain: "aljazeera-maintenance.firebaseapp.com",
+  projectId: "aljazeera-maintenance",
+  storageBucket: "aljazeera-maintenance.firebasestorage.app",
+  messagingSenderId: "632421407368",
+  appId: "1:632421407368:web:53da009c84c09abde91d3d",
+  measurementId: "G-B5SXD1FSWB"
 };
 
 const app = initializeApp(firebaseConfig);
-
-/* التخزين المحلي الدائم */
 const db = initializeFirestore(app, {
- localCache: persistentLocalCache({})
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
-
 const auth = getAuth(app);
-
-let equipmentData = [];
-let plansData = [];
+const $ = id => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
-let loading = false;
+let equipmentCache = [];
+let plansCache = [];
+let busy = false;
 
-const $ = id => document.getElementById(id);
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+const role = () => String(currentProfile?.role || "").toLowerCase();
+const isAdmin = () => ["admin","generalmanager","manager","مدير"].includes(role());
+const canWork = () => isAdmin() || ["technician","employee","فني","موظف"].includes(role());
 
-
-/* أدوات عامة */
-function escapeHTML(value) {
- return String(value ?? "").replace(/[&<>"']/g, c => ({
-  "&":"&amp;",
-  "<":"&lt;",
-  ">":"&gt;",
-  '"':"&quot;",
-  "'":"&#39;"
- }[c]));
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").classList.remove("hidden");
+  setTimeout(() => $("toast").classList.add("hidden"), 3500);
 }
-
-function setStatus(message, online=false) {
- $("status").textContent = message;
- $("status").className = online
-  ? "badge bg-green-100 text-green-800"
-  : "badge bg-yellow-100 text-yellow-800";
+function status(text, online = navigator.onLine) {
+  $("connection").textContent = text;
+  $("connection").className = "badge " + (online ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800");
 }
-
-function showError(error) {
- console.error(error);
- alert("حدث خطأ: " + (error?.message || error));
+function setBusy(value) {
+  busy = value;
+  $("loginBtn").disabled = value;
 }
-
-function displayDate(value) {
- if (!value) return "-";
- if (typeof value === "string") return value;
- if (value?.toDate) return value.toDate().toLocaleDateString("ar");
- return "-";
+function requireAdmin() {
+  if (!isAdmin()) throw new Error("هذه العملية متاحة للمدير فقط.");
 }
-
-function equipmentName(e) {
- return e.name || e.equipment_name ||
-  e.equipmentName || e.equipment_name_ar || "معدة";
+function requireWorker() {
+  if (!canWork()) throw new Error("ليس لديك صلاحية تنفيذ هذه العملية.");
 }
-
-function equipmentCode(e) {
- return e.code || e.equipmentNumber ||
-  e.equipment_number || e.equipmentCode || "-";
-}
-
-function equipmentModel(e) {
- return e.type || e.model || e.compressorModel ||
-  e.compressor_model || e.equipmentModel || "-";
-}
-
-function equipmentGas(e) {
- return e.gas || e.refrigerant || e.refrigerantType ||
-  e.refrigerant_type || "-";
-}
-
-function equipmentLocation(e) {
- return e.location || e.site || "-";
-}
-
-function switchTab(tab) {
- document.querySelectorAll("main section[id^='tab-']")
-  .forEach(section => section.classList.add("hidden"));
-
- $("tab-" + tab).classList.remove("hidden");
-
- document.querySelectorAll(".tab").forEach(button => {
-  button.classList.toggle("active", button.dataset.tab === tab);
- });
-
- if (tab === "reports") renderReports();
-}
-
-
-/* التنقل */
-document.querySelectorAll("[data-tab]").forEach(button => {
- button.addEventListener("click", () => {
-  switchTab(button.dataset.tab);
- });
-});
-
-
-/* تسجيل الدخول */
-$("loginForm").addEventListener("submit", async event => {
- event.preventDefault();
-
- $("loginError").textContent = "";
- $("loginButton").disabled = true;
- $("loginButton").textContent = "جارٍ تسجيل الدخول...";
-
- try {
-  await setPersistence(auth, browserLocalPersistence);
-
-  await signInWithEmailAndPassword(
-   auth,
-   $("email").value.trim(),
-   $("password").value
-  );
-
-  $("password").value = "";
-
- } catch(error) {
-  console.error(error);
-  $("loginError").textContent =
-   "تعذر الدخول. تحقق من البريد وكلمة المرور والإنترنت.";
- } finally {
-  $("loginButton").disabled = false;
-  $("loginButton").textContent = "دخول";
- }
-});
-
-
-/* التحقق من المستخدم وصلاحيته */
-onAuthStateChanged(auth, async user => {
-
- currentUser = user;
-
- if (!user) {
-  $("loginBox").classList.remove("hidden");
-  $("appBox").classList.add("hidden");
-  $("userEmail").textContent = "لم يتم تسجيل الدخول";
-  setStatus("غير مسجل");
-  return;
- }
-
- try {
-  let profileSnap;
-
-  try {
-   profileSnap = await getDoc(doc(db, "users", user.uid));
-  } catch(error) {
-   if (!navigator.onLine) {
-    profileSnap = await getDocFromCache(doc(db, "users", user.uid));
-   } else {
-    throw error;
-   }
-  }
-
-  if (!profileSnap.exists() ||
-      profileSnap.data().status !== "active") {
-
-   await signOut(auth);
-
-   $("loginError").textContent =
-    "الحساب غير مفعل أو لا يملك ملف صلاحيات صالحاً.";
-   return;
-  }
-
-  currentProfile = profileSnap.data();
-
-  $("loginBox").classList.add("hidden");
-  $("appBox").classList.remove("hidden");
-
-  $("userEmail").textContent = user.email || "";
-  $("welcome").textContent =
-   "مرحباً " + (currentProfile.username || user.email);
-
-  setStatus(
-   navigator.onLine ? "متصل" : "دون اتصال",
-   navigator.onLine
-  );
-
-  await refreshAll();
-
- } catch(error) {
-  console.error(error);
-  setStatus("تعذر التحقق");
-  $("loginError").textContent =
-   "تعذر التحقق من صلاحية الحساب. اتصل بالإنترنت وحاول مجدداً.";
- }
-});
-
-
-/* قراءة البيانات مع دعم التخزين المحلي */
 async function readCollection(name) {
- try {
-  const snapshot = await getDocs(collection(db, name));
-
-  return snapshot.docs.map(d => ({
-   id: d.id,
-   ...d.data()
-  }));
-
- } catch(error) {
-  console.warn("تعذر الاتصال بالخادم، محاولة قراءة النسخة المحلية:", name);
-
   try {
-   const snapshot = await getDocsFromCache(collection(db, name));
-
-   return snapshot.docs.map(d => ({
-    id: d.id,
-    ...d.data()
-   }));
-
-  } catch(cacheError) {
-   console.error(cacheError);
-   throw error;
+    const snap = await getDocs(collection(db, name));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    if (!navigator.onLine) {
+      const snap = await getDocsFromCache(collection(db, name));
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+    throw err;
   }
- }
 }
-
-
-/* تحميل المعدات */
-async function loadEquipment() {
- equipmentData = await readCollection("equipment");
- renderEquipment();
- renderReports();
+function showView(name) {
+  document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
+  $("view-" + name).classList.remove("hidden");
+  document.querySelectorAll(".tab").forEach(el => el.classList.toggle("active", el.dataset.tab === name));
 }
-
-
-/* عرض المعدات */
-function renderEquipment() {
-
- const search = $("search").value.trim().toLowerCase();
- const filter = $("filterStatus").value;
-
- const list = equipmentData.filter(e => {
-
-  const values = [
-   equipmentName(e),
-   equipmentCode(e),
-   equipmentModel(e),
-   equipmentLocation(e),
-   equipmentGas(e)
-  ].join(" ").toLowerCase();
-
-  return (!search || values.includes(search)) &&
-   (!filter || e.status === filter);
- });
-
- $("equipmentCount").textContent =
-  "عدد المعدات المعروضة: " + list.length +
-  " من " + equipmentData.length;
-
- $("equipList").innerHTML = list.map(e => `
-
-  <article class="card">
-
-   <div class="flex justify-between items-start gap-2">
-    <b class="text-lg">${escapeHTML(equipmentName(e))}</b>
-    <span class="badge bg-slate-100">
-     ${escapeHTML(e.status || "غير محدد")}
-    </span>
-   </div>
-
-   <div class="text-sm text-gray-600 mt-3 leading-7">
-    رقم المعدة: ${escapeHTML(equipmentCode(e))}<br>
-    الموديل: ${escapeHTML(equipmentModel(e))}<br>
-    وسيط التبريد: ${escapeHTML(equipmentGas(e))}<br>
-    الموقع: ${escapeHTML(equipmentLocation(e))}
-   </div>
-
-   <div class="text-xs text-gray-500 mt-2 leading-6">
-    آخر صيانة: ${escapeHTML(displayDate(e.lastMaintenance || e.last_maintenance))}<br>
-    الصيانة القادمة: ${escapeHTML(displayDate(e.nextMaintenance || e.next_maintenance))}
-   </div>
-
-   ${e.notes ? `
-    <p class="text-sm mt-2 border-t pt-2">
-     ${escapeHTML(e.notes)}
-    </p>` : ""}
-
-   <button class="btn2 mt-3" data-done="${escapeHTML(e.id)}">
-    ✓ تسجيل إتمام الصيانة
-   </button>
-
-  </article>
-
- `).join("") ||
-  '<p class="text-center text-gray-500 card">لا توجد معدات مطابقة</p>';
-
- document.querySelectorAll("[data-done]").forEach(button => {
-  button.addEventListener("click", () => markDone(button.dataset.done));
- });
-}
-
-$("search").addEventListener("input", renderEquipment);
-$("filterStatus").addEventListener("change", renderEquipment);
-
-
-/* إضافة معدة */
-$("saveEquipment").addEventListener("click", async () => {
-
- const name = $("eqName").value.trim();
- const code = $("eqCode").value.trim();
-
- if (!name) return alert("يرجى كتابة اسم المعدة.");
-
- if (code && equipmentData.some(e =>
-  equipmentCode(e).toLowerCase() === code.toLowerCase()
- )) {
-  return alert("رقم المعدة مسجل بالفعل. تحقق من الرقم.");
- }
-
- try {
-  await addDoc(collection(db, "equipment"), {
-
-   name,
-   code,
-   type: $("eqType").value.trim(),
-   gas: $("eqGas").value.trim(),
-   location: $("eqLocation").value.trim(),
-   status: $("eqStatus").value,
-
-   lastMaintenance: $("eqLast").value,
-   nextMaintenance: $("eqNext").value,
-   notes: $("eqNotes").value.trim(),
-
-   createdAt: serverTimestamp(),
-   createdBy: currentUser.email || ""
-
-  });
-
-  alert(navigator.onLine
-   ? "تم حفظ المعدة."
-   : "تم تسجيل المعدة محلياً وستتم مزامنتها عند عودة الإنترنت.");
-
-  [
-   "eqName","eqCode","eqType","eqGas",
-   "eqLocation","eqLast","eqNext","eqNotes"
-  ].forEach(id => $(id).value = "");
-
-  await loadEquipment();
-  switchTab("equip");
-
- } catch(error) {
-  showError(error);
- }
-});
-
-
-/* تسجيل إتمام الصيانة */
-async function markDone(id) {
-
- if (!confirm("هل تؤكد إتمام الصيانة لهذه المعدة؟")) return;
-
- try {
-  const today = new Date();
-  const next = new Date(today);
-
-  next.setMonth(next.getMonth() + 1);
-
-  await updateDoc(doc(db, "equipment", id), {
-
-   lastMaintenance: today.toISOString().slice(0,10),
-   nextMaintenance: next.toISOString().slice(0,10),
-   status: "تعمل",
-   lastUpdated: serverTimestamp(),
-   updatedBy: currentUser.email || ""
-
-  });
-
-  alert(navigator.onLine
-   ? "تم تحديث بيانات الصيانة."
-   : "تم تسجيل التحديث محلياً وسيتم رفعه عند عودة الإنترنت.");
-
-  await loadEquipment();
-
- } catch(error) {
-  showError(error);
- }
-}
-
-
-/* تحميل خطط الصيانة */
-async function loadPlans() {
- plansData = await readCollection("maintenancePlans");
- renderPlans();
- renderTasks();
-}
-
-
-/* تمييز مستندات الخطط عن مستندات المهام */
-function isPlanDocument(p) {
- return Boolean(
-  p.planName ||
-  p.title ||
-  p.equipmentNumber ||
-  p.equipmentCode ||
-  p.equipment_code
- );
-}
-
-
-/* عرض الخطط */
-function renderPlans() {
-
- const plans = plansData.filter(isPlanDocument);
-
- $("planList").innerHTML = plans.map(p => {
-
-  const title = p.planName || p.title || "خطة صيانة";
-  const code = p.equipmentNumber || p.equipmentCode ||
-   p.equipment_code || "-";
-  const frequency = p.frequency || p.freq || "-";
-
-  return `
-   <article class="card">
-    <b>${escapeHTML(title)}</b>
-    <p class="text-sm text-gray-600 mt-2 leading-7">
-     رقم المعدة: ${escapeHTML(code)}<br>
-     التكرار: ${escapeHTML(frequency)}<br>
-     التاريخ: ${escapeHTML(displayDate(p.date || p.createdAt))}
-    </p>
-    <p class="text-xs mt-2">
-     الحالة: ${escapeHTML(p.status || "-")}
-    </p>
-   </article>
-  `;
-
- }).join("") ||
-  '<p class="card text-center text-gray-500">لا توجد خطط مسجلة</p>';
-}
-
-
-/* عرض المهام الموجودة داخل الخطط */
-function renderTasks() {
-
- let html = "";
- let total = 0;
-
- plansData.forEach(plan => {
-
-  if (!Array.isArray(plan.tasks)) return;
-
-  plan.tasks.forEach((task, index) => {
-
-   total++;
-
-   const taskTitle =
-    typeof task === "string"
-     ? task
-     : task.title || task.taskName ||
-       task.description || task.name || "مهمة صيانة";
-
-   const planTitle =
-    plan.planName || plan.title ||
-    plan.equipmentNumber || plan.id;
-
-   const result = typeof task === "object"
-    ? task.status || task.result || task.notes || "غير محدد"
-    : "غير محدد";
-
-   html += `
-    <article class="card">
-     <b>${index + 1}. ${escapeHTML(taskTitle)}</b>
-     <p class="text-sm text-gray-600 mt-2">
-      الخطة: ${escapeHTML(planTitle)}
-     </p>
-     <p class="text-sm mt-2">
-      النتيجة أو الحالة: ${escapeHTML(result)}
-     </p>
-    </article>
-   `;
-  });
- });
-
- $("taskList").innerHTML = html ||
-  '<p class="card text-center text-gray-500">لا توجد مهام داخل الخطط المحملة</p>';
-
- $("taskCount").textContent = "عدد المهام: " + total;
- $("planCount").textContent =
-  "عدد الخطط: " + plansData.filter(isPlanDocument).length;
-}
-
-
-/* إضافة خطة جديدة */
-$("savePlan").addEventListener("click", async () => {
-
- const title = $("planTitle").value.trim();
- const code = $("planCode").value.trim();
-
- if (!title || !code) {
-  return alert("أدخل اسم الخطة ورقم المعدة.");
- }
-
- try {
-  await addDoc(collection(db, "maintenancePlans"), {
-
-   planName: title,
-   equipmentNumber: code,
-   frequency: $("planFreq").value,
-   date: $("planDate").value,
-
-   status: "active",
-   createdAt: serverTimestamp(),
-   assignedTo: currentUser.email || ""
-
-  });
-
-  alert(navigator.onLine
-   ? "تم حفظ الخطة بنجاح."
-   : "تم تسجيل الخطة محلياً وستتم مزامنتها لاحقاً.");
-
-  $("planTitle").value = "";
-  $("planCode").value = "";
-  $("planDate").value = "";
-
-  await loadPlans();
-
- } catch(error) {
-  showError(error);
- }
-});
-
-
-/* التقارير */
-function renderReports() {
-
- const total = equipmentData.length;
-
- const work = equipmentData.filter(e =>
-  e.status === "تعمل"
- ).length;
-
- const need = equipmentData.filter(e =>
-  ["تحتاج صيانة","متوقفة","تحت الصيانة"].includes(e.status)
- ).length;
-
- $("cTotal").textContent = total;
- $("cWork").textContent = work;
- $("cNeed").textContent = need;
-
- const today = new Date();
- today.setHours(0,0,0,0);
-
- const limit = new Date(today);
- limit.setDate(limit.getDate() + 14);
-
- const soon = equipmentData.filter(e => {
-
-  const value = e.nextMaintenance || e.next_maintenance;
-  if (!value) return false;
-
-  const date = new Date(value);
-  date.setHours(0,0,0,0);
-
-  return !isNaN(date.getTime()) &&
-   date >= today && date <= limit;
- });
-
- $("soonList").innerHTML = soon.map(e => `
-  <p class="border-b py-2 text-sm">
-   ⚠️ ${escapeHTML(equipmentName(e))}
-   - ${escapeHTML(displayDate(e.nextMaintenance || e.next_maintenance))}
-  </p>
- `).join("") || '<p class="muted mt-2">لا توجد مواعيد قريبة</p>';
-
- $("planCount").textContent =
-  "عدد الخطط: " + plansData.filter(isPlanDocument).length;
-}
-
-
-/* تحديث البيانات */
 async function refreshAll() {
-
- if (loading) return;
- loading = true;
-
- $("refreshButton").disabled = true;
-
- try {
-
-  await loadEquipment();
-  await loadPlans();
-
-  if (navigator.onLine) {
-   setStatus("متصل", true);
-   $("syncInfo").textContent = "تم تحديث البيانات من الخادم";
-  } else {
-   setStatus("دون اتصال");
-   $("syncInfo").textContent = "عرض البيانات المحفوظة محلياً";
+  if (!currentUser) return;
+  try {
+    equipmentCache = await readCollection("equipment");
+    plansCache = await readCollection("maintenancePlans");
+    renderEquipment();
+    renderPlans();
+    renderTasks();
+    renderReports();
+    fillPlanSelect();
+    status(navigator.onLine ? "متصل - تمت المزامنة" : "دون اتصال - البيانات المحفوظة");
+  } catch (err) {
+    console.error(err);
+    status(navigator.onLine ? "تعذر تحميل البيانات" : "دون اتصال");
+    toast("تعذر تحميل بعض البيانات: " + err.message);
   }
-
- } catch(error) {
-
-  console.error(error);
-
-  setStatus("تعذر تحميل البيانات");
-  $("syncInfo").textContent =
-   "تعذر تحميل البيانات. تحقق من الاتصال والصلاحيات.";
-
- } finally {
-  loading = false;
-  $("refreshButton").disabled = false;
- }
+}
+function renderEquipment() {
+  const term = $("searchEquipment").value.trim().toLowerCase();
+  const filter = $("statusFilter").value;
+  const rows = equipmentCache.filter(e => {
+    const text = [e.name,e.equipment_name,e.code,e.equipmentNumber,e.equipment_number,e.location,e.model,e.manufacturer].join(" ").toLowerCase();
+    return (!term || text.includes(term)) && (!filter || e.status === filter);
+  });
+  $("equipmentList").innerHTML = rows.map(e => `
+   <article class="card">
+    <div class="flex justify-between gap-2"><b>${esc(e.name || e.equipment_name || "معدة بلا اسم")}</b><span class="badge">${esc(e.status || "غير محدد")}</span></div>
+    <p class="text-sm text-slate-600 mt-2">الكود: ${esc(e.code || e.equipmentNumber || e.equipment_number || "-")}<br>
+    الموديل: ${esc(e.model || e.compressorModel || "-")}<br>
+    الموقع: ${esc(e.location || "-")}<br>
+    وسيط التبريد: ${esc(e.refrigerant || "-")}</p>
+    <p class="text-xs mt-2">آخر صيانة: ${esc(e.lastMaintenance || "-")} | القادمة: ${esc(e.nextMaintenance || "-")}</p>
+    ${e.notes ? `<p class="text-sm mt-2">${esc(e.notes)}</p>` : ""}
+    <div class="flex flex-wrap gap-2 mt-3">
+     ${canWork() ? `<button class="btn-secondary" data-done-equipment="${esc(e.id)}">تسجيل إتمام الصيانة</button>` : ""}
+     ${isAdmin() ? `<button class="btn-danger" data-delete-equipment="${esc(e.id)}">حذف</button>` : ""}
+    </div>
+   </article>`).join("") || '<p class="text-center text-slate-500 p-6">لا توجد معدات مطابقة.</p>';
+}
+function planTitle(p) { return p.planName || p.title || p.name || "خطة صيانة"; }
+function planEquipment(p) { return p.equipmentNumber || p.equipmentCode || p.equipment_code || p.equipment || "-"; }
+function renderPlans() {
+  $("plansList").innerHTML = plansCache.map(p => `
+   <article class="card">
+    <div class="flex justify-between gap-2"><b>${esc(planTitle(p))}</b><span class="badge">${esc(p.status || p.frequency || p.freq || "نشطة")}</span></div>
+    <p class="text-sm text-slate-600 mt-2">رقم المعدة: ${esc(planEquipment(p))}<br>
+    التكرار: ${esc(p.frequency || p.freq || "-")}<br>
+    المسؤول: ${esc(p.assignedTo || p.assigned_to || "-")}<br>
+    تاريخ الخطة: ${esc(p.date || p.startDate || p.createdAt || "-")}</p>
+    <p class="text-xs mt-2">عدد المهام: ${Array.isArray(p.tasks) ? p.tasks.length : 0}</p>
+    ${isAdmin() ? `<button class="btn-danger mt-3" data-delete-plan="${esc(p.id)}">حذف الخطة</button>` : ""}
+   </article>`).join("") || '<p class="text-center text-slate-500 p-6">لا توجد خطط صيانة في maintenancePlans.</p>';
+}
+function allTasks() {
+  const result = [];
+  for (const p of plansCache) {
+    if (Array.isArray(p.tasks)) {
+      p.tasks.forEach((task, index) => result.push({
+        planId: p.id, index, plan: planTitle(p), equipment: planEquipment(p),
+        description: typeof task === "string" ? task : (task.description || task.title || task.task || task.name || "مهمة صيانة"),
+        priority: typeof task === "object" ? (task.priority || "عادية") : "عادية",
+        done: typeof task === "object" ? Boolean(task.done || task.completed) : false
+      }));
+    }
+  }
+  return result;
+}
+function renderTasks() {
+  const tasks = allTasks();
+  $("tasksList").innerHTML = tasks.map(t => `
+   <article class="card">
+    <div class="flex justify-between gap-2"><b>${esc(t.description)}</b><span class="badge">${t.done ? "منجزة" : "قيد التنفيذ"}</span></div>
+    <p class="text-sm text-slate-600 mt-2">الخطة: ${esc(t.plan)}<br>المعدة: ${esc(t.equipment)}<br>الأولوية: ${esc(t.priority)}</p>
+    ${canWork() && !t.done ? `<button class="btn mt-3" data-complete-task="${esc(t.planId)}" data-task-index="${t.index}">تسجيل إنجاز المهمة</button>` : ""}
+   </article>`).join("") || '<p class="text-center text-slate-500 p-6">لا توجد مهام مسجلة داخل خطط الصيانة.</p>';
+}
+function renderReports() {
+  const total = equipmentCache.length;
+  const working = equipmentCache.filter(e => e.status === "تعمل").length;
+  const repair = equipmentCache.filter(e => e.status === "تحت الصيانة").length;
+  const stopped = equipmentCache.filter(e => ["متوقفة","تحتاج صيانة"].includes(e.status)).length;
+  $("reportTotal").textContent = total;
+  $("reportWorking").textContent = working;
+  $("reportRepair").textContent = repair;
+  $("reportStopped").textContent = stopped;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const due = equipmentCache.filter(e => e.nextMaintenance).map(e => {
+    const date = new Date(e.nextMaintenance + "T00:00:00");
+    return { e, date, days: Math.ceil((date - today) / 86400000) };
+  }).filter(x => x.days <= 14).sort((a,b) => a.days-b.days);
+  $("dueList").innerHTML = due.map(x => `<p class="py-2 border-b">${esc(x.e.name || x.e.equipment_name || "معدة")} — ${x.days < 0 ? "متأخرة " + Math.abs(x.days) + " يوم" : x.days === 0 ? "مستحقة اليوم" : "بعد " + x.days + " يوم"} (${esc(x.e.nextMaintenance)})</p>`).join("") || "لا توجد صيانة مستحقة خلال هذه الفترة.";
+}
+function fillPlanSelect() {
+  $("taskPlan").innerHTML = '<option value="">اختر الخطة</option>' + plansCache.map(p =>
+    `<option value="${esc(p.id)}">${esc(planTitle(p))} — ${esc(planEquipment(p))}</option>`).join("");
 }
 
-$("refreshButton").addEventListener("click", refreshAll);
-
-
-/* مراقبة الاتصال */
-window.addEventListener("online", async () => {
-
- setStatus("عاد الاتصال - جارٍ التحديث", true);
- $("syncInfo").textContent = "جارٍ مزامنة البيانات";
-
- await refreshAll();
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (busy) return;
+  setBusy(true); $("loginError").textContent = "";
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+  } catch (err) {
+    console.error(err);
+    $("loginError").textContent = err.code === "auth/invalid-credential"
+      ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+      : err.code === "auth/network-request-failed"
+      ? "تعذر الاتصال. يلزم الإنترنت لتسجيل الدخول أول مرة."
+      : "تعذر تسجيل الدخول: " + err.message;
+  } finally { setBusy(false); }
 });
 
-window.addEventListener("offline", () => {
-
- setStatus("دون اتصال");
- $("syncInfo").textContent =
-  "البيانات المحلية متاحة. العمليات تنتظر المزامنة.";
-
+onAuthStateChanged(auth, async user => {
+  currentUser = user;
+  currentProfile = null;
+  if (!user) {
+    $("loginPanel").classList.remove("hidden");
+    $("application").classList.add("hidden");
+    $("logoutBtn").classList.add("hidden");
+    $("userLabel").textContent = "غير مسجل";
+    status(navigator.onLine ? "بانتظار تسجيل الدخول" : "دون اتصال");
+    return;
+  }
+  if (user.isAnonymous || !user.email) {
+    await signOut(auth);
+    $("loginError").textContent = "الدخول كضيف ممنوع. استخدم حساباً معتمداً.";
+    return;
+  }
+  try {
+    const profileRef = doc(db, "users", user.uid);
+    let profileSnap;
+    try { profileSnap = await getDoc(profileRef); }
+    catch (err) {
+      if (!navigator.onLine) profileSnap = await getDocFromCache(profileRef);
+      else throw err;
+    }
+    if (!profileSnap.exists()) throw new Error("لا يوجد ملف صلاحيات لهذا الحساب في users.");
+    const profile = profileSnap.data();
+    if (profile.status !== "active" || !profile.role) throw new Error("الحساب غير مفعل أو لم تُحدد له صلاحية.");
+    currentProfile = profile;
+    $("loginPanel").classList.add("hidden");
+    $("application").classList.remove("hidden");
+    $("logoutBtn").classList.remove("hidden");
+    $("userLabel").textContent = profile.username || user.email;
+    document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin()));
+    document.querySelectorAll(".tab").forEach(el => {
+      if (el.dataset.tab === "addEquipment") el.classList.toggle("hidden", !isAdmin());
+    });
+    if (!canWork()) {
+      document.querySelectorAll('[data-tab="tasks"]').forEach(el => el.classList.remove("hidden"));
+    }
+    await refreshAll();
+  } catch (err) {
+    console.error(err);
+    $("loginError").textContent = err.message;
+    await signOut(auth);
+  }
 });
 
+$("logoutBtn").addEventListener("click", () => signOut(auth));
+document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => showView(button.dataset.tab)));
+$("searchEquipment").addEventListener("input", renderEquipment);
+$("statusFilter").addEventListener("change", renderEquipment);
 
-/* تسجيل الخروج */
-$("logout").addEventListener("click", async () => {
-
- if (!confirm("هل تريد تسجيل الخروج؟")) return;
-
- try {
-  await signOut(auth);
- } catch(error) {
-  showError(error);
- }
-
+$("equipmentForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    requireAdmin();
+    const name = $("eqName").value.trim();
+    if (!name) throw new Error("اسم المعدة مطلوب.");
+    await addDoc(collection(db, "equipment"), {
+      name, code: $("eqCode").value.trim(), model: $("eqModel").value.trim(),
+      type: $("eqType").value.trim(), location: $("eqLocation").value.trim(),
+      refrigerant: $("eqRefrigerant").value.trim(), status: $("eqStatus").value,
+      lastMaintenance: $("eqLast").value, nextMaintenance: $("eqNext").value,
+      notes: $("eqNotes").value.trim(), createdAt: new Date().toISOString(),
+      createdBy: currentUser.uid
+    });
+    event.target.reset(); toast("تم حفظ المعدة."); await refreshAll(); showView("equipment");
+  } catch (err) { toast(err.message); }
 });
 
+$("planForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    requireAdmin();
+    const planName = $("planName").value.trim();
+    const equipmentNumber = $("planEquipmentNumber").value.trim();
+    if (!planName || !equipmentNumber) throw new Error("اسم الخطة ورقم المعدة مطلوبان.");
+    const freq = $("planFrequency").value;
+    const intervalDays = ({weekly:7,monthly:30,quarterly:90,yearly:365})[freq];
+    await addDoc(collection(db, "maintenancePlans"), {
+      planName, equipmentNumber, frequency: freq, intervalDays,
+      date: $("planDate").value, assignedTo: $("planAssigned").value.trim() || currentProfile.username || currentUser.email,
+      status: "active", tasks: [], createdAt: new Date().toISOString(), createdBy: currentUser.uid
+    });
+    event.target.reset(); toast("تم إنشاء خطة الصيانة."); await refreshAll();
+  } catch (err) { toast(err.message); }
+});
+
+$("taskForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    requireAdmin();
+    const planId = $("taskPlan").value;
+    const description = $("taskDescription").value.trim();
+    if (!planId || !description) throw new Error("اختر الخطة واكتب وصف المهمة.");
+    const plan = plansCache.find(p => p.id === planId);
+    if (!plan) throw new Error("الخطة غير موجودة.");
+    const tasks = Array.isArray(plan.tasks) ? plan.tasks : [];
+    await updateDoc(doc(db, "maintenancePlans", planId), {
+      tasks: [...tasks, { description, priority: $("taskPriority").value, done: false, createdAt: new Date().toISOString() }]
+    });
+    event.target.reset(); toast("تمت إضافة المهمة إلى الخطة."); await refreshAll();
+  } catch (err) { toast(err.message); }
+});
+
+document.addEventListener("click", async event => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  try {
+    if (target.dataset.deleteEquipment) {
+      requireAdmin();
+      if (!confirm("هل تريد حذف سجل المعدة؟")) return;
+      await deleteDoc(doc(db, "equipment", target.dataset.deleteEquipment));
+      toast("تم حذف سجل المعدة."); await refreshAll();
+    }
+    if (target.dataset.doneEquipment) {
+      requireWorker();
+      const id = target.dataset.doneEquipment;
+      const today = new Date().toISOString().slice(0,10);
+      const item = equipmentCache.find(e => e.id === id);
+      const next = new Date(); next.setDate(next.getDate() + 30);
+      await updateDoc(doc(db, "equipment", id), {
+        lastMaintenance: today, nextMaintenance: next.toISOString().slice(0,10),
+        status: "تعمل", lastMaintenanceBy: currentUser.uid
+      });
+      toast("تم تسجيل الصيانة."); await refreshAll();
+    }
+    if (target.dataset.deletePlan) {
+      requireAdmin();
+      if (!confirm("حذف الخطة؟ لا يمكن التراجع عن هذا الإجراء.")) return;
+      await deleteDoc(doc(db, "maintenancePlans", target.dataset.deletePlan));
+      toast("تم حذف الخطة."); await refreshAll();
+    }
+    if (target.dataset.completeTask !== undefined) {
+      requireWorker();
+      const planId = target.dataset.completeTask;
+      const index = Number(target.dataset.taskIndex);
+      const plan = plansCache.find(p => p.id === planId);
+      if (!plan || !Array.isArray(plan.tasks) || !plan.tasks[index]) throw new Error("المهمة غير موجودة.");
+      const tasks = [...plan.tasks];
+      const old = tasks[index];
+      tasks[index] = typeof old === "string"
+        ? { description: old, done: true, completedAt: new Date().toISOString(), completedBy: currentUser.uid }
+        : { ...old, done: true, completed: true, completedAt: new Date().toISOString(), completedBy: currentUser.uid };
+      await updateDoc(doc(db, "maintenancePlans", planId), { tasks });
+      toast("تم تسجيل إنجاز المهمة."); await refreshAll();
+    }
+  } catch (err) { console.error(err); toast("تعذر تنفيذ العملية: " + err.message); }
+});
+
+window.addEventListener("online", () => { status("عاد الاتصال - جارٍ التحديث"); refreshAll(); });
+window.addEventListener("offline", () => status("دون اتصال - قد تظهر البيانات المحفوظة", false));
 </script>
 </body>
 </html>
