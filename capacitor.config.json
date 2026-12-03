@@ -1,5 +1,9 @@
+
 {
   "appId": "com.aljazeera.maintenance",
-  "appName": "Aljazeera Maintenance",
-  "webDir": "www"
+  "appName": "الجزيرة للصيانة",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
 }
