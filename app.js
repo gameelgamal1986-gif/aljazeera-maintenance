@@ -19,9 +19,6 @@ import {
   doc,
   getDoc,
   getDocFromCache,
-  addDoc,
-  updateDoc,
-  deleteDoc,
   writeBatch,
   serverTimestamp
 } from "firebase/firestore";
@@ -67,13 +64,41 @@ let currentUser = null;
 let editingPlan = null;
 
 // سجلات المجمدة رقم 1 A وB المخفية مؤقتاً
-// لا يتم حذف هذه السجلات من Firebase
+// لا يتم حذفها من Firebase
 const HIDDEN_EQUIPMENT_IDS = new Set([
   "FREEZER-01-B",
   "FhB7Ke8id50dAhFQWecx",
   "freezer_1_A",
   "freezer_1_B"
 ]);
+
+// سجلات محتملة التكرار للمراجعة فقط
+// لا يتم حذفها أو دمجها تلقائياً
+const POSSIBLE_DUPLICATE_IDS = new Set([
+  "FREEZER-02",
+  "freezer_2"
+]);
+
+// أسماء المعدات بالعربية والإنجليزية
+const EQUIPMENT_NAMES = {
+  "equipmentName": "مصنع الثلج | Ice Factory",
+  "FREEZER-02": "المجمدة رقم 2 | Freezer No. 2",
+  "freezer_2": "المجمدة رقم 2 | Freezer No. 2",
+  "freezer_3": "المجمدة رقم 3 | Freezer No. 3",
+  "ac_packaging_hall": "وحدة تكييف صالة التغليف | Packaging Hall AC",
+  "ac_stores_hall_16_17": "وحدة تكييف صالة مخازن 16 و17 | Stores Hall AC",
+  "chiller_unit": "وحدة الشيلر | Chiller Unit",
+  "cold_store_16_1": "مخزن التبريد رقم 16 - الوحدة 1 | Cold Store 16 - Unit 1",
+  "cold_store_16_2": "مخزن التبريد رقم 16 - الوحدة 2 | Cold Store 16 - Unit 2",
+  "cold_store_17_1": "مخزن التبريد رقم 17 - الوحدة 1 | Cold Store 17 - Unit 1",
+  "cold_store_17_2": "مخزن التبريد رقم 17 - الوحدة 2 | Cold Store 17 - Unit 2",
+  "cold_store_8_1": "مخزن التبريد رقم 8 - الوحدة 1 | Cold Store 8 - Unit 1",
+  "cold_store_8_2": "مخزن التبريد رقم 8 - الوحدة 2 | Cold Store 8 - Unit 2",
+  "holding_unit_1": "الحافظة رقم 1 | Holding Unit 1",
+  "holding_unit_2": "الحافظة رقم 2 | Holding Unit 2",
+  "holding_unit_3": "الحافظة رقم 3 | Holding Unit 3",
+  "holding_unit_3_2": "الحافظة رقم 3 - الوحدة 2 | Holding Unit 3 - Unit 2"
+};
 
 function isHiddenEquipment(item) {
   const id = String(item.id || "").trim();
@@ -87,6 +112,41 @@ function isHiddenEquipment(item) {
   return (
     HIDDEN_EQUIPMENT_IDS.has(id) ||
     HIDDEN_EQUIPMENT_IDS.has(number)
+  );
+}
+
+function getEquipmentName(item) {
+  const id = String(item.id || "").trim();
+
+  const number = String(
+    item.equipment_number ||
+    item.equipmentNumber ||
+    ""
+  ).trim();
+
+  return (
+    EQUIPMENT_NAMES[id] ||
+    EQUIPMENT_NAMES[number] ||
+    item.equipment_name ||
+    item.equipmentName ||
+    item.name ||
+    id ||
+    "معدة غير مسماة"
+  );
+}
+
+function isPossibleDuplicate(item) {
+  const id = String(item.id || "").trim();
+
+  const number = String(
+    item.equipment_number ||
+    item.equipmentNumber ||
+    ""
+  ).trim();
+
+  return (
+    POSSIBLE_DUPLICATE_IDS.has(id) ||
+    POSSIBLE_DUPLICATE_IDS.has(number)
   );
 }
 
@@ -117,11 +177,15 @@ window.addEventListener("online", async () => {
 
 window.addEventListener("offline", updateConnection);
 
-// أدوات إنشاء العناصر الآمنة
+// إنشاء العناصر بطريقة آمنة
 function make(tag, value = "", className = "") {
   const el = document.createElement(tag);
   el.textContent = value;
-  if (className) el.className = className;
+
+  if (className) {
+    el.className = className;
+  }
+
   return el;
 }
 
@@ -197,7 +261,7 @@ $("loginBtn").addEventListener("click", async () => {
   }
 });
 
-// التحقق من الحساب
+// التحقق من الحساب والصلاحيات
 onAuthStateChanged(auth, async user => {
   currentUser = user;
 
@@ -266,7 +330,7 @@ async function readCollection(name) {
   }
 }
 
-// توحيد شكل بنود الصيانة
+// توحيد شكل بنود الصيانة للعرض
 function normalizeTasks(tasks) {
   if (!Array.isArray(tasks)) return [];
 
@@ -297,7 +361,7 @@ function getVisiblePlans(items) {
   });
 }
 
-// تحميل بيانات المعدات والخطط
+// تحميل المعدات والخطط
 async function loadSection() {
   if (!currentUser) return;
 
@@ -324,53 +388,78 @@ async function loadSection() {
   }
 }
 
-// واجهة المعدات
+// عرض المعدات
 function renderEquipment() {
   content.replaceChildren();
 
-  // إظهار المعدات غير المخفية فقط
   const visibleEquipment = equipmentRecords.filter(
     item => !isHiddenEquipment(item)
   );
 
-  content.appendChild(make("h3", "معدات الشركة"));
+  const heading = make("h3", "معدات الشركة | Company Equipment");
+  content.appendChild(heading);
 
   content.appendChild(
-    make("p", `عدد المعدات: ${visibleEquipment.length}`)
+    make("p", `عدد المعدات الظاهرة: ${visibleEquipment.length}`)
   );
+
+  const possibleDuplicates = visibleEquipment.filter(
+    isPossibleDuplicate
+  );
+
+  if (possibleDuplicates.length) {
+    const warning = make(
+      "div",
+      "تنبيه: توجد سجلات محتملة التكرار للمجمدة رقم 2. تم الاحتفاظ بها جميعاً لحين مراجعتها.",
+      "item"
+    );
+
+    warning.style.border = "1px solid #d97706";
+    warning.style.padding = "12px";
+    warning.style.marginBottom = "12px";
+
+    content.appendChild(warning);
+  }
 
   visibleEquipment.forEach(item => {
     const card = make("div", "", "item");
 
-    card.appendChild(make(
-      "h3",
-      item.equipment_name ||
-      item.equipmentName ||
-      item.name ||
-      item.id
-    ));
+    card.appendChild(
+      make("h3", getEquipmentName(item))
+    );
 
-    card.appendChild(make(
-      "p",
-      "رقم المعدة: " + item.id
-    ));
+    card.appendChild(
+      make("p", "رقم المعدة: " + item.id)
+    );
 
-    card.appendChild(make(
-      "p",
-      "الموديل: " +
-      (
-        item.compressor_model ||
-        item.compressorModel ||
-        item.model ||
-        "غير محدد"
+    card.appendChild(
+      make(
+        "p",
+        "الموديل: " +
+        (
+          item.compressor_model ||
+          item.compressorModel ||
+          item.model ||
+          "غير محدد"
+        )
       )
-    ));
+    );
+
+    if (isPossibleDuplicate(item)) {
+      const duplicateNote = make(
+        "p",
+        "ملاحظة: سجل محتمل التكرار - يحتاج إلى مراجعة"
+      );
+
+      duplicateNote.style.color = "#b45309";
+      card.appendChild(duplicateNote);
+    }
 
     content.appendChild(card);
   });
 }
 
-// الحصول على بنود الخطة سواء كانت داخلها أو في مستند مستقل
+// الحصول على بنود الخطة
 function getPlanTasks(plan) {
   if (plan.tasksDocumentId) {
     const taskDoc = planRecords.find(
@@ -389,8 +478,9 @@ function renderPlans() {
 
   const plans = getVisiblePlans(planRecords);
 
-  const heading = make("h3", "خطط الصيانة");
-  content.appendChild(heading);
+  content.appendChild(
+    make("h3", "خطط الصيانة | Maintenance Plans")
+  );
 
   content.appendChild(
     make("p", `عدد الخطط: ${plans.length}`)
@@ -417,29 +507,35 @@ function renderPlans() {
 
     card.appendChild(make("h3", equipmentName));
 
-    card.appendChild(make(
-      "p",
-      "رقم المستند: " + plan.id
-    ));
+    card.appendChild(
+      make("p", "رقم المستند: " + plan.id)
+    );
 
-    card.appendChild(make(
-      "p",
-      "التكرار: " +
-      (plan.month || plan.frequency ||
-       plan.maintenanceFrequency || "غير محدد")
-    ));
+    card.appendChild(
+      make(
+        "p",
+        "التكرار: " +
+        (
+          plan.month ||
+          plan.frequency ||
+          plan.maintenanceFrequency ||
+          "غير محدد"
+        )
+      )
+    );
 
-    card.appendChild(make(
-      "p",
-      "الفترة: " + (plan.intervalDays || 30) + " يوماً"
-    ));
+    card.appendChild(
+      make(
+        "p",
+        "الفترة: " + (plan.intervalDays || 30) + " يوماً"
+      )
+    );
 
     const tasks = getPlanTasks(plan);
 
-    card.appendChild(make(
-      "p",
-      "عدد بنود الصيانة: " + tasks.length
-    ));
+    card.appendChild(
+      make("p", "عدد بنود الصيانة: " + tasks.length)
+    );
 
     const list = document.createElement("ol");
 
@@ -468,27 +564,24 @@ function openPlanForm(plan = null) {
 
   const form = make("div", "", "item");
 
-  form.appendChild(make(
-    "h3",
-    plan ? "تعديل خطة الصيانة" : "إضافة خطة صيانة جديدة"
-  ));
+  form.appendChild(
+    make(
+      "h3",
+      plan ? "تعديل خطة الصيانة" : "إضافة خطة صيانة جديدة"
+    )
+  );
 
-  // إخفاء المعدات المحددة من خيارات الخطط الجديدة
+  // استبعاد المعدات المخفية من خيارات الخطط الجديدة
   const visibleEquipment = equipmentRecords.filter(
     item => !isHiddenEquipment(item)
   );
 
   const equipmentOptions = visibleEquipment.map(item => ({
     value: item.id,
-    label:
-      item.equipment_name ||
-      item.equipmentName ||
-      item.name ||
-      item.id
+    label: getEquipmentName(item)
   }));
 
-  // إذا كانت الخطة القديمة مرتبطة بمعدة مخفية،
-  // نُبقي المعدة المختارة ظاهرة أثناء تعديل تلك الخطة فقط
+  // إبقاء المعدة المخفية ظاهرة عند تعديل خطتها القديمة فقط
   const selectedEquipmentId =
     plan?.equipmentId || plan?.equipmentNumber || "";
 
@@ -509,11 +602,7 @@ function openPlanForm(plan = null) {
     if (hiddenItem) {
       equipmentOptions.push({
         value: hiddenItem.id,
-        label:
-          (hiddenItem.equipment_name ||
-           hiddenItem.equipmentName ||
-           hiddenItem.name ||
-           hiddenItem.id) + " (مخفية حالياً)"
+        label: getEquipmentName(hiddenItem) + " (مخفية حالياً)"
       });
     }
   }
@@ -567,10 +656,12 @@ function openPlanForm(plan = null) {
   form.appendChild(make("label", "بنود الصيانة"));
   form.appendChild(tasksArea);
 
-  form.appendChild(make(
-    "p",
-    "ضع كل مهمة في سطر مستقل، وسيتم حفظها كبند منفصل."
-  ));
+  form.appendChild(
+    make(
+      "p",
+      "ضع كل مهمة في سطر مستقل، وسيتم حفظها كبند منفصل."
+    )
+  );
 
   form.appendChild(
     button("حفظ الخطة", async () => {
@@ -632,11 +723,9 @@ async function savePlan(data) {
       item => item.id === equipmentId
     );
 
-    const equipmentName =
-      equipment?.equipment_name ||
-      equipment?.equipmentName ||
-      equipment?.name ||
-      equipmentId;
+    const equipmentName = equipment
+      ? getEquipmentName(equipment)
+      : equipmentId;
 
     const batch = writeBatch(db);
 
@@ -662,8 +751,42 @@ async function savePlan(data) {
         });
 
       } else {
+        // الحفاظ على شكل بنود الخطة القديمة
+        const oldTasks = Array.isArray(plan.tasks)
+          ? plan.tasks
+          : [];
+
+        const usesTaskObjects = oldTasks.some(
+          task => task && typeof task === "object"
+        );
+
+        const tasksToSave = usesTaskObjects
+          ? tasks.map((task, index) => {
+              const oldTask = oldTasks[index];
+
+              if (
+                oldTask &&
+                typeof oldTask === "object"
+              ) {
+                if ("description" in oldTask && !("tasks" in oldTask)) {
+                  return {
+                    ...oldTask,
+                    description: task
+                  };
+                }
+
+                return {
+                  ...oldTask,
+                  tasks: task
+                };
+              }
+
+              return { tasks: task };
+            })
+          : tasks;
+
         batch.update(planRef, {
-          tasks,
+          tasks: tasksToSave,
           updatedAt: serverTimestamp()
         });
       }
@@ -721,7 +844,7 @@ async function savePlan(data) {
   }
 }
 
-// حذف الخطة مع مستند بنودها المرتبط
+// حذف الخطة
 async function removePlan(plan) {
   const approved = confirm(
     "هل أنت متأكد من حذف خطة الصيانة؟ سيتم حذف مستند بنودها المرتبط أيضاً."
@@ -737,7 +860,9 @@ async function removePlan(plan) {
   try {
     const batch = writeBatch(db);
 
-    batch.delete(doc(db, "maintenancePlans", plan.id));
+    batch.delete(
+      doc(db, "maintenancePlans", plan.id)
+    );
 
     if (plan.tasksDocumentId) {
       batch.delete(
