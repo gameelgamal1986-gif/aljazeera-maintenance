@@ -1,12 +1,24 @@
+
 {
   "name": "aljazeera-maintenance",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
+  "description": "Aljazeera Marine Resources Maintenance Management",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android"
+  },
   "dependencies": {
     "@capacitor/android": "6.2.1",
-    "@capacitor/core": "6.2.1"
+    "@capacitor/core": "6.2.1",
+    "@capacitor-community/sqlite": "^6.0.2",
+    "firebase": "10.12.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "6.2.1"
+    "@capacitor/cli": "6.2.1",
+    "vite": "^5.4.0"
   }
 }
