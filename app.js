@@ -66,6 +66,30 @@ let planRecords = [];
 let currentUser = null;
 let editingPlan = null;
 
+// سجلات المجمدة رقم 1 A وB المخفية مؤقتاً
+// لا يتم حذف هذه السجلات من Firebase
+const HIDDEN_EQUIPMENT_IDS = new Set([
+  "FREEZER-01-B",
+  "FhB7Ke8id50dAhFQWecx",
+  "freezer_1_A",
+  "freezer_1_B"
+]);
+
+function isHiddenEquipment(item) {
+  const id = String(item.id || "").trim();
+
+  const number = String(
+    item.equipment_number ||
+    item.equipmentNumber ||
+    ""
+  ).trim();
+
+  return (
+    HIDDEN_EQUIPMENT_IDS.has(id) ||
+    HIDDEN_EQUIPMENT_IDS.has(number)
+  );
+}
+
 function showStatus(message) {
   status.textContent = message;
 }
@@ -112,6 +136,7 @@ function field(label, value = "", type = "text") {
   const wrapper = document.createElement("div");
   const caption = make("label", label);
   const input = document.createElement("input");
+
   input.type = type;
   input.value = value ?? "";
   input.style.width = "100%";
@@ -119,7 +144,9 @@ function field(label, value = "", type = "text") {
   input.style.margin = "6px 0 12px";
   input.style.border = "1px solid #cbd5e1";
   input.style.borderRadius = "8px";
+
   wrapper.append(caption, input);
+
   return { wrapper, input };
 }
 
@@ -128,6 +155,7 @@ function selectField(label, options, selected = "") {
   wrapper.appendChild(make("label", label));
 
   const select = document.createElement("select");
+
   select.style.cssText =
     "width:100%;padding:12px;margin:6px 0 12px;border:1px solid #cbd5e1;border-radius:8px";
 
@@ -140,6 +168,7 @@ function selectField(label, options, selected = "") {
   });
 
   wrapper.appendChild(select);
+
   return { wrapper, input: select };
 }
 
@@ -219,10 +248,12 @@ onAuthStateChanged(auth, async user => {
 async function readCollection(name) {
   try {
     const result = await getDocs(collection(db, name));
+
     return result.docs.map(item => ({
       id: item.id,
       ...item.data()
     }));
+
   } catch (error) {
     console.warn("قراءة البيانات المحلية:", error);
 
@@ -241,7 +272,9 @@ function normalizeTasks(tasks) {
 
   return tasks.map(task => {
     if (typeof task === "string") return task;
+
     return task?.tasks || task?.description || "";
+
   }).filter(Boolean);
 }
 
@@ -295,12 +328,18 @@ async function loadSection() {
 function renderEquipment() {
   content.replaceChildren();
 
-  content.appendChild(make("h3", "معدات الشركة"));
-  content.appendChild(
-    make("p", `عدد المعدات: ${equipmentRecords.length}`)
+  // إظهار المعدات غير المخفية فقط
+  const visibleEquipment = equipmentRecords.filter(
+    item => !isHiddenEquipment(item)
   );
 
-  equipmentRecords.forEach(item => {
+  content.appendChild(make("h3", "معدات الشركة"));
+
+  content.appendChild(
+    make("p", `عدد المعدات: ${visibleEquipment.length}`)
+  );
+
+  visibleEquipment.forEach(item => {
     const card = make("div", "", "item");
 
     card.appendChild(make(
@@ -311,11 +350,20 @@ function renderEquipment() {
       item.id
     ));
 
-    card.appendChild(make("p", "رقم المعدة: " + item.id));
+    card.appendChild(make(
+      "p",
+      "رقم المعدة: " + item.id
+    ));
 
     card.appendChild(make(
       "p",
-      "الموديل: " + (item.compressorModel || item.model || "غير محدد")
+      "الموديل: " +
+      (
+        item.compressor_model ||
+        item.compressorModel ||
+        item.model ||
+        "غير محدد"
+      )
     ));
 
     content.appendChild(card);
@@ -425,7 +473,12 @@ function openPlanForm(plan = null) {
     plan ? "تعديل خطة الصيانة" : "إضافة خطة صيانة جديدة"
   ));
 
-  const equipmentOptions = equipmentRecords.map(item => ({
+  // إخفاء المعدات المحددة من خيارات الخطط الجديدة
+  const visibleEquipment = equipmentRecords.filter(
+    item => !isHiddenEquipment(item)
+  );
+
+  const equipmentOptions = visibleEquipment.map(item => ({
     value: item.id,
     label:
       item.equipment_name ||
@@ -434,10 +487,41 @@ function openPlanForm(plan = null) {
       item.id
   }));
 
+  // إذا كانت الخطة القديمة مرتبطة بمعدة مخفية،
+  // نُبقي المعدة المختارة ظاهرة أثناء تعديل تلك الخطة فقط
+  const selectedEquipmentId =
+    plan?.equipmentId || plan?.equipmentNumber || "";
+
+  if (
+    plan &&
+    selectedEquipmentId &&
+    !equipmentOptions.some(
+      item => item.value === selectedEquipmentId
+    )
+  ) {
+    const hiddenItem = equipmentRecords.find(
+      item =>
+        item.id === selectedEquipmentId ||
+        item.equipment_number === selectedEquipmentId ||
+        item.equipmentNumber === selectedEquipmentId
+    );
+
+    if (hiddenItem) {
+      equipmentOptions.push({
+        value: hiddenItem.id,
+        label:
+          (hiddenItem.equipment_name ||
+           hiddenItem.equipmentName ||
+           hiddenItem.name ||
+           hiddenItem.id) + " (مخفية حالياً)"
+      });
+    }
+  }
+
   const equipmentSelect = selectField(
     "اختر المعدة",
     equipmentOptions,
-    plan?.equipmentId || plan?.equipmentNumber || ""
+    selectedEquipmentId
   );
 
   form.appendChild(equipmentSelect.wrapper);
@@ -471,6 +555,7 @@ function openPlanForm(plan = null) {
   form.appendChild(frequency.wrapper);
 
   const tasksArea = document.createElement("textarea");
+
   tasksArea.style.cssText =
     "width:100%;min-height:220px;padding:12px;border:1px solid #cbd5e1;border-radius:8px";
 
@@ -522,7 +607,9 @@ async function savePlan(data) {
   } = data;
 
   if (!equipmentId || !planName || !tasks.length) {
-    alert("يرجى اختيار المعدة وكتابة اسم الخطة وبند صيانة واحد على الأقل.");
+    alert(
+      "يرجى اختيار المعدة وكتابة اسم الخطة وبند صيانة واحد على الأقل."
+    );
     return;
   }
 
@@ -532,7 +619,9 @@ async function savePlan(data) {
   }
 
   if (!navigator.onLine) {
-    alert("لا يمكن إنشاء خطة جديدة الآن دون اتصال. احتفظ بالنص وأعد المحاولة عند عودة الإنترنت.");
+    alert(
+      "لا يمكن إنشاء خطة جديدة الآن دون اتصال. احتفظ بالنص وأعد المحاولة عند عودة الإنترنت."
+    );
     return;
   }
 
