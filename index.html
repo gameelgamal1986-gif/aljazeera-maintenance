@@ -3,9 +3,10 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e">
-  <title>الجزيرة - إدارة الصيانة</title>
+  <title>الجزيرة | إدارة الصيانة</title>
+
   <style>
     * { box-sizing: border-box; }
     body {
@@ -17,25 +18,35 @@
     header {
       background: #0f766e;
       color: white;
-      padding: 20px 16px;
+      padding: 18px 16px;
     }
-    header h2 { margin: 0 0 8px; }
-    main { max-width: 850px; margin: auto; padding: 16px; }
+    header h2 { margin: 0 0 6px; }
+    header small { opacity: .9; }
+    main {
+      max-width: 1000px;
+      margin: auto;
+      padding: 14px;
+    }
     .panel, .item {
       background: white;
-      padding: 16px;
+      padding: 15px;
       border-radius: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 13px;
       box-shadow: 0 2px 8px #0000000d;
     }
-    input, button {
+    input, select, textarea, button {
       width: 100%;
-      padding: 13px;
-      margin: 7px 0;
+      padding: 12px;
+      margin: 6px 0;
       border-radius: 8px;
-      font-size: 16px;
+      font-size: 15px;
     }
-    input { border: 1px solid #cbd5e1; }
+    input, select, textarea {
+      border: 1px solid #cbd5e1;
+      background: white;
+      color: #172033;
+    }
+    textarea { min-height: 90px; resize: vertical; }
     button {
       border: 0;
       background: #0f766e;
@@ -44,51 +55,135 @@
       cursor: pointer;
     }
     button.secondary { background: #334155; }
-    .tabs { display: flex; gap: 8px; }
-    .tabs button { flex: 1; }
-    .hidden { display: none; }
-    .muted { color: #64748b; font-size: 14px; }
-    .item h3 { margin-top: 0; color: #0f766e; }
-    #status { padding: 10px; margin-bottom: 12px; }
-    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    button.danger { background: #b91c1c; }
+    button.light { background: #e2e8f0; color: #172033; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .tabs button { margin: 0; min-height: 45px; }
+    .hidden { display: none !important; }
+    .muted { color: #64748b; font-size: 13px; }
+    .item h3 { margin: 0 0 10px; color: #0f766e; }
+    #status { padding: 11px; margin-bottom: 12px; }
+    #connection { font-weight: bold; }
+    .section-title { margin: 8px 0 12px; color: #0f766e; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .stat {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 12px;
+      border-radius: 10px;
+    }
+    .stat strong { display: block; font-size: 22px; margin-top: 5px; }
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .actions button { margin: 3px 0; }
+    .field-label {
+      display: block;
+      font-weight: bold;
+      margin-top: 9px;
+      font-size: 14px;
+    }
+    .badge {
+      display: inline-block;
+      background: #e2e8f0;
+      color: #334155;
+      padding: 4px 8px;
+      border-radius: 20px;
+      font-size: 12px;
+      margin: 3px;
+    }
+    .badge.green { background: #dcfce7; color: #166534; }
+    .badge.red { background: #fee2e2; color: #991b1b; }
+    .badge.orange { background: #ffedd5; color: #9a3412; }
+    .empty {
+      text-align: center;
+      padding: 25px 10px;
+      color: #64748b;
+    }
+    .divider { border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0; }
+    @media (min-width: 700px) {
+      .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
   </style>
 </head>
+
 <body>
   <header>
     <h2>الجزيرة للصيانة</h2>
-    <div>نظام إدارة صيانة المعدات</div>
+    <small>نظام إدارة صيانة المعدات - شركة الجزيرة للموارد البحرية</small>
   </header>
 
   <main>
     <div id="status" class="panel">جاري تجهيز التطبيق...</div>
 
+    <!-- تسجيل الدخول -->
     <section id="login" class="panel hidden">
-      <h3>تسجيل دخول المدير</h3>
-      <input id="email" type="email"
-        placeholder="البريد الإلكتروني" autocomplete="username">
-      <input id="password" type="password"
-        placeholder="كلمة المرور" autocomplete="current-password">
+      <h3>تسجيل الدخول</h3>
+      <label class="field-label" for="email">البريد الإلكتروني</label>
+      <input id="email" type="email" placeholder="البريد الإلكتروني"
+        autocomplete="username">
+
+      <label class="field-label" for="password">كلمة المرور</label>
+      <input id="password" type="password" placeholder="كلمة المرور"
+        autocomplete="current-password">
+
       <button id="loginBtn">تسجيل الدخول</button>
       <p id="loginError" class="muted"></p>
     </section>
 
+    <!-- لوحة التحكم -->
     <section id="dashboard" class="hidden">
       <div class="panel">
-        <strong>مرحباً بك، GeneralManager</strong>
-        <p class="muted" id="connection">حالة الاتصال</p>
-        <button id="refreshBtn">تحديث البيانات</button>
-        <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+        <strong id="welcome">مرحباً بك</strong>
+        <p class="muted" id="userRole">الصلاحية: —</p>
+        <p class="muted" id="connection">حالة الاتصال: —</p>
+        <div class="actions">
+          <button id="refreshBtn">تحديث البيانات</button>
+          <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+        </div>
       </div>
 
-      <div class="tabs">
+      <!-- الإحصائيات -->
+      <section id="overview" class="panel">
+        <h3 class="section-title">ملخص الصيانة</h3>
+        <div class="grid">
+          <div class="stat">المعدات<strong id="statEquipment">—</strong></div>
+          <div class="stat">خطط الصيانة<strong id="statPlans">—</strong></div>
+          <div class="stat">المهام المفتوحة<strong id="statOpenTasks">—</strong></div>
+          <div class="stat">المهام المتأخرة<strong id="statLateTasks">—</strong></div>
+        </div>
+      </section>
+
+      <!-- أقسام التطبيق -->
+      <nav class="tabs" aria-label="أقسام التطبيق">
         <button id="equipmentTab">المعدات</button>
         <button id="plansTab">خطط الصيانة</button>
-      </div>
+        <button id="tasksTab">المهام</button>
+        <button id="reportsTab">التقارير</button>
+        <button id="usersTab">المستخدمون</button>
+        <button id="auditTab">سجل العمليات</button>
+      </nav>
 
-      <div id="content"></div>
+      <!-- محتوى الأقسام -->
+      <div id="content" class="panel">
+        جاري تحميل البيانات...
+      </div>
     </section>
   </main>
 
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
