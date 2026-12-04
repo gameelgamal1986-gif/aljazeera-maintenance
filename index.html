@@ -1,24 +1,94 @@
 
-{
-  "name": "aljazeera-maintenance",
-  "version": "2.0.0",
-  "private": true,
-  "description": "Aljazeera Marine Resources Maintenance Management",
-  "type": "module",
-  "scripts": {
-    "build": "vite build",
-    "android:add": "cap add android",
-    "android:sync": "cap sync android",
-    "android:open": "cap open android"
-  },
-  "dependencies": {
-    "@capacitor/android": "6.2.1",
-    "@capacitor/core": "6.2.1",
-    "@capacitor-community/sqlite": "^6.0.2",
-    "firebase": "10.12.2"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "6.2.1",
-    "vite": "^5.4.0"
-  }
-}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>الجزيرة - إدارة الصيانة</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      color: #172033;
+    }
+    header {
+      background: #0f766e;
+      color: white;
+      padding: 20px 16px;
+    }
+    header h2 { margin: 0 0 8px; }
+    main { max-width: 850px; margin: auto; padding: 16px; }
+    .panel, .item {
+      background: white;
+      padding: 16px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px #0000000d;
+    }
+    input, button {
+      width: 100%;
+      padding: 13px;
+      margin: 7px 0;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    input { border: 1px solid #cbd5e1; }
+    button {
+      border: 0;
+      background: #0f766e;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; }
+    .tabs { display: flex; gap: 8px; }
+    .tabs button { flex: 1; }
+    .hidden { display: none; }
+    .muted { color: #64748b; font-size: 14px; }
+    .item h3 { margin-top: 0; color: #0f766e; }
+    #status { padding: 10px; margin-bottom: 12px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>الجزيرة للصيانة</h2>
+    <div>نظام إدارة صيانة المعدات</div>
+  </header>
+
+  <main>
+    <div id="status" class="panel">جاري تجهيز التطبيق...</div>
+
+    <section id="login" class="panel hidden">
+      <h3>تسجيل دخول المدير</h3>
+      <input id="email" type="email"
+        placeholder="البريد الإلكتروني" autocomplete="username">
+      <input id="password" type="password"
+        placeholder="كلمة المرور" autocomplete="current-password">
+      <button id="loginBtn">تسجيل الدخول</button>
+      <p id="loginError" class="muted"></p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="panel">
+        <strong>مرحباً بك، GeneralManager</strong>
+        <p class="muted" id="connection">حالة الاتصال</p>
+        <button id="refreshBtn">تحديث البيانات</button>
+        <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+      </div>
+
+      <div class="tabs">
+        <button id="equipmentTab">المعدات</button>
+        <button id="plansTab">خطط الصيانة</button>
+      </div>
+
+      <div id="content"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
