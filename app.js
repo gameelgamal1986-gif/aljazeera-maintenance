@@ -1,29 +1,34 @@
 
-import { initializeApp } from "firebase/app";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 
 import {
   getAuth,
   signInWithEmailAndPassword,
   onAuthStateChanged,
   signOut
-} from "firebase/auth";
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 
 import {
-  initializeFirestore,
   getFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  enableIndexedDbPersistence,
   collection,
   getDocs,
-  getDocsFromCache,
-  doc,
   getDoc,
-  getDocFromCache,
-  writeBatch,
-  serverTimestamp
-} from "firebase/firestore";
+  doc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  orderBy,
+  limit,
+  serverTimestamp,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
-// إعدادات Firebase
+/* =====================================
+   1. إعداد Firebase
+===================================== */
+
 const firebaseConfig = {
   apiKey: "AIzaSyBPNkMCqJ1iuDwJXpvCXpM60_xmW-PcaKw",
   authDomain: "aljazeera-maintenance.firebaseapp.com",
@@ -34,37 +39,29 @@ const firebaseConfig = {
   measurementId: "G-B5SXD1FSWB"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
 
-let db;
+// تفعيل التخزين المحلي عند دعم المتصفح
+enableIndexedDbPersistence(db).catch(error => {
+  console.warn("التخزين المحلي:", error.code);
+});
 
-try {
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager()
-    })
-  });
-} catch (error) {
-  console.warn("استخدام قاعدة البيانات الموجودة:", error);
-  db = getFirestore(app);
-}
+/* =====================================
+   2. المتغيرات الأساسية
+===================================== */
 
 const $ = id => document.getElementById(id);
 
-const status = $("status");
-const login = $("login");
-const dashboard = $("dashboard");
-const content = $("content");
-
-let currentSection = "equipment";
+let currentUser = null;
+let currentProfile = null;
 let equipmentRecords = [];
 let planRecords = [];
-let currentUser = null;
-let editingPlan = null;
+let faultRecords = [];
+let dailyRecords = [];
+let stockRecords = [];
 
-// سجلات المجمدة رقم 1 A وB المخفية مؤقتاً
-// لا يتم حذفها من Firebase
 const HIDDEN_EQUIPMENT_IDS = new Set([
   "FREEZER-01-B",
   "FhB7Ke8id50dAhFQWecx",
@@ -72,830 +69,1338 @@ const HIDDEN_EQUIPMENT_IDS = new Set([
   "freezer_1_B"
 ]);
 
-// سجلات محتملة التكرار للمراجعة فقط
-// لا يتم حذفها أو دمجها تلقائياً
 const POSSIBLE_DUPLICATE_IDS = new Set([
   "FREEZER-02",
   "freezer_2"
 ]);
 
-// أسماء المعدات بالعربية والإنجليزية
-const EQUIPMENT_NAMES = {
-  "equipmentName": "مصنع الثلج | Ice Factory",
-  "FREEZER-02": "المجمدة رقم 2 | Freezer No. 2",
-  "freezer_2": "المجمدة رقم 2 | Freezer No. 2",
-  "freezer_3": "المجمدة رقم 3 | Freezer No. 3",
-  "ac_packaging_hall": "وحدة تكييف صالة التغليف | Packaging Hall AC",
-  "ac_stores_hall_16_17": "وحدة تكييف صالة مخازن 16 و17 | Stores Hall AC",
-  "chiller_unit": "وحدة الشيلر | Chiller Unit",
-  "cold_store_16_1": "مخزن التبريد رقم 16 - الوحدة 1 | Cold Store 16 - Unit 1",
-  "cold_store_16_2": "مخزن التبريد رقم 16 - الوحدة 2 | Cold Store 16 - Unit 2",
-  "cold_store_17_1": "مخزن التبريد رقم 17 - الوحدة 1 | Cold Store 17 - Unit 1",
-  "cold_store_17_2": "مخزن التبريد رقم 17 - الوحدة 2 | Cold Store 17 - Unit 2",
-  "cold_store_8_1": "مخزن التبريد رقم 8 - الوحدة 1 | Cold Store 8 - Unit 1",
-  "cold_store_8_2": "مخزن التبريد رقم 8 - الوحدة 2 | Cold Store 8 - Unit 2",
-  "holding_unit_1": "الحافظة رقم 1 | Holding Unit 1",
-  "holding_unit_2": "الحافظة رقم 2 | Holding Unit 2",
-  "holding_unit_3": "الحافظة رقم 3 | Holding Unit 3",
-  "holding_unit_3_2": "الحافظة رقم 3 - الوحدة 2 | Holding Unit 3 - Unit 2"
+const COLLECTIONS = {
+  equipment: "equipment",
+  plans: "maintenancePlans",
+  faults: "faultReports",
+  daily: "freezerDailyLogs",
+  stock: "spareParts",
+  transactions: "stockTransactions",
+  audit: "auditLogs",
+  users: "users"
 };
 
-function isHiddenEquipment(item) {
-  const id = String(item.id || "").trim();
+const ROLE_NAMES = {
+  admin: "مدير النظام",
+  manager: "مدير",
+  supervisor: "مشرف الصيانة",
+  technician: "فني",
+  storekeeper: "أمين المخزن",
+  management: "الإدارة"
+};
 
-  const number = String(
-    item.equipment_number ||
-    item.equipmentNumber ||
-    ""
-  ).trim();
-
-  return (
-    HIDDEN_EQUIPMENT_IDS.has(id) ||
-    HIDDEN_EQUIPMENT_IDS.has(number)
-  );
+function role() {
+  return currentProfile?.role || "";
 }
 
-function getEquipmentName(item) {
-  const id = String(item.id || "").trim();
-
-  const number = String(
-    item.equipment_number ||
-    item.equipmentNumber ||
-    ""
-  ).trim();
-
-  return (
-    EQUIPMENT_NAMES[id] ||
-    EQUIPMENT_NAMES[number] ||
-    item.equipment_name ||
-    item.equipmentName ||
-    item.name ||
-    id ||
-    "معدة غير مسماة"
-  );
+function isAdmin() {
+  return role() === "admin";
 }
 
-function isPossibleDuplicate(item) {
-  const id = String(item.id || "").trim();
-
-  const number = String(
-    item.equipment_number ||
-    item.equipmentNumber ||
-    ""
-  ).trim();
-
-  return (
-    POSSIBLE_DUPLICATE_IDS.has(id) ||
-    POSSIBLE_DUPLICATE_IDS.has(number)
-  );
+function isTechnician() {
+  return role() === "technician";
 }
 
-function showStatus(message) {
-  status.textContent = message;
+function canManage() {
+  return isAdmin();
 }
 
-function showLogin() {
-  login.classList.remove("hidden");
-  dashboard.classList.add("hidden");
+function canReport() {
+  return ["admin", "manager", "supervisor", "technician"].includes(role());
 }
 
-function showDashboard() {
-  login.classList.add("hidden");
-  dashboard.classList.remove("hidden");
+function canDailyLog() {
+  return ["admin", "manager", "supervisor", "technician"].includes(role());
 }
 
-function updateConnection() {
-  $("connection").textContent = navigator.onLine
-    ? "متصل بالإنترنت"
-    : "غير متصل - البيانات المحلية متاحة";
+function canUseStores() {
+  return ["admin", "storekeeper"].includes(role());
 }
 
-window.addEventListener("online", async () => {
-  updateConnection();
-  if (currentUser) await loadSection();
-});
+/* =====================================
+   3. أدوات عامة
+===================================== */
 
-window.addEventListener("offline", updateConnection);
+function showMessage(message) {
+  const target = $("loginMessage");
+  if (target) target.textContent = message;
 
-// إنشاء العناصر بطريقة آمنة
-function make(tag, value = "", className = "") {
-  const el = document.createElement(tag);
-  el.textContent = value;
-
-  if (className) {
-    el.className = className;
-  }
-
-  return el;
+  console.log(message);
 }
 
-function button(label, action, className = "") {
-  const b = make("button", label, className);
-  b.type = "button";
-  b.addEventListener("click", action);
-  return b;
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(page => {
+    page.classList.remove("active");
+  });
+
+  const page = $(id);
+  if (page) page.classList.add("active");
+
+  document.querySelectorAll(".nav-button").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.page === id
+    );
+  });
+
+  document.getElementById("sidebar")?.classList.remove("open");
+  document.getElementById("overlay")?.classList.remove("show");
 }
 
-function field(label, value = "", type = "text") {
-  const wrapper = document.createElement("div");
-  const caption = make("label", label);
+function safeText(value) {
+  return String(value ?? "");
+}
+
+function createElement(tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  element.textContent = safeText(text);
+  if (className) element.className = className;
+  return element;
+}
+
+function makeButton(text, callback, className = "btn") {
+  const button = createElement("button", text, className);
+  button.type = "button";
+  button.addEventListener("click", callback);
+  return button;
+}
+
+function createInput(label, value = "", type = "text") {
+  const wrapper = createElement("div", "", "field");
+  const caption = createElement("label", label);
   const input = document.createElement("input");
 
   input.type = type;
-  input.value = value ?? "";
-  input.style.width = "100%";
-  input.style.padding = "12px";
-  input.style.margin = "6px 0 12px";
-  input.style.border = "1px solid #cbd5e1";
-  input.style.borderRadius = "8px";
+  input.value = safeText(value);
 
   wrapper.append(caption, input);
-
   return { wrapper, input };
 }
 
-function selectField(label, options, selected = "") {
-  const wrapper = document.createElement("div");
-  wrapper.appendChild(make("label", label));
-
+function createSelect(label, options) {
+  const wrapper = createElement("div", "", "field");
+  const caption = createElement("label", label);
   const select = document.createElement("select");
-
-  select.style.cssText =
-    "width:100%;padding:12px;margin:6px 0 12px;border:1px solid #cbd5e1;border-radius:8px";
 
   options.forEach(item => {
     const option = document.createElement("option");
     option.value = item.value;
     option.textContent = item.label;
-    option.selected = item.value === selected;
     select.appendChild(option);
   });
 
-  wrapper.appendChild(select);
-
+  wrapper.append(caption, select);
   return { wrapper, input: select };
 }
 
-// تسجيل الدخول
-$("loginBtn").addEventListener("click", async () => {
-  const email = $("email").value.trim();
-  const password = $("password").value;
+function createTextarea(label, value = "") {
+  const wrapper = createElement("div", "", "field");
+  const caption = createElement("label", label);
+  const input = document.createElement("textarea");
 
-  $("loginError").textContent = "";
+  input.value = safeText(value);
+  wrapper.append(caption, input);
 
-  if (!email || !password) {
-    $("loginError").textContent =
-      "أدخل البريد الإلكتروني وكلمة المرور";
-    return;
+  return { wrapper, input };
+}
+
+function showCard(container, title) {
+  container.replaceChildren();
+  if (title) container.appendChild(createElement("h3", title));
+}
+
+function formatDate(value) {
+  if (!value) return "غير محدد";
+
+  if (value.toDate) {
+    return value.toDate().toLocaleString("ar");
   }
 
-  $("loginBtn").disabled = true;
+  return safeText(value);
+}
 
-  try {
-    await signInWithEmailAndPassword(auth, email, password);
-  } catch (error) {
-    $("loginError").textContent =
-      "تعذر تسجيل الدخول: " + error.message;
-  } finally {
-    $("loginBtn").disabled = false;
-  }
-});
+function showError(error) {
+  console.error(error);
+  alert("حدث خطأ: " + (error.message || error));
+}
 
-// التحقق من الحساب والصلاحيات
-onAuthStateChanged(auth, async user => {
-  currentUser = user;
+/* =====================================
+   4. قراءة البيانات
+===================================== */
 
-  if (!user) {
-    showLogin();
-    showStatus("يرجى تسجيل الدخول");
-    return;
-  }
-
-  showStatus("جاري التحقق من الصلاحيات...");
-
-  try {
-    const profileRef = doc(db, "users", user.uid);
-    let profileSnap;
-
-    try {
-      profileSnap = await getDoc(profileRef);
-    } catch {
-      profileSnap = await getDocFromCache(profileRef);
-    }
-
-    if (!profileSnap.exists()) {
-      throw new Error("ملف المستخدم غير موجود");
-    }
-
-    const profile = profileSnap.data();
-
-    if (
-      profile.status !== "active" ||
-      !["admin", "manager", "supervisor"].includes(profile.role)
-    ) {
-      throw new Error("الحساب غير مفعل أو لا يملك صلاحية الدخول");
-    }
-
-    showDashboard();
-    updateConnection();
-    showStatus("تم تسجيل الدخول بنجاح");
-
-    await loadSection();
-
-  } catch (error) {
-    showStatus("فشل التحقق: " + error.message);
-    await signOut(auth);
-  }
-});
-
-// قراءة البيانات مع دعم التخزين المحلي
 async function readCollection(name) {
+  const snapshot = await getDocs(collection(db, name));
+
+  return snapshot.docs.map(item => ({
+    id: item.id,
+    ...item.data()
+  }));
+}
+
+async function loadAllData() {
+  const results = await Promise.allSettled([
+    readCollection(COLLECTIONS.equipment),
+    readCollection(COLLECTIONS.plans),
+    readCollection(COLLECTIONS.faults),
+    readCollection(COLLECTIONS.daily),
+    readCollection(COLLECTIONS.stock)
+  ]);
+
+  equipmentRecords =
+    results[0].status === "fulfilled" ? results[0].value : [];
+
+  planRecords =
+    results[1].status === "fulfilled" ? results[1].value : [];
+
+  faultRecords =
+    results[2].status === "fulfilled" ? results[2].value : [];
+
+  dailyRecords =
+    results[3].status === "fulfilled" ? results[3].value : [];
+
+  stockRecords =
+    results[4].status === "fulfilled" ? results[4].value : [];
+
+  updateDashboard();
+}
+
+/* =====================================
+   5. سجل العمليات
+===================================== */
+
+async function recordAudit(action, details) {
   try {
-    const result = await getDocs(collection(db, name));
-
-    return result.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
-
+    await addDoc(collection(db, COLLECTIONS.audit), {
+      action,
+      details,
+      userId: currentUser.uid,
+      userEmail: currentUser.email,
+      userRole: role(),
+      createdAt: serverTimestamp()
+    });
   } catch (error) {
-    console.warn("قراءة البيانات المحلية:", error);
-
-    const cached = await getDocsFromCache(collection(db, name));
-
-    return cached.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
+    console.error("تعذر تسجيل العملية:", error);
   }
 }
 
-// توحيد شكل بنود الصيانة للعرض
-function normalizeTasks(tasks) {
-  if (!Array.isArray(tasks)) return [];
+/* =====================================
+   6. لوحة التحكم
+===================================== */
 
-  return tasks.map(task => {
-    if (typeof task === "string") return task;
+function updateDashboard() {
+  if ($("equipmentCount")) {
+    $("equipmentCount").textContent =
+      equipmentRecords.filter(item => !isHidden(item)).length;
+  }
 
-    return task?.tasks || task?.description || "";
+  if ($("plansCount")) {
+    $("plansCount").textContent = planRecords.length;
+  }
 
-  }).filter(Boolean);
-}
+  if ($("faultsCount")) {
+    $("faultsCount").textContent =
+      faultRecords.filter(item => item.status !== "closed").length;
+  }
 
-// تحديد مستندات الخطط الحقيقية
-function getVisiblePlans(items) {
-  const referencedIds = new Set(
-    items.map(item => item.tasksDocumentId).filter(Boolean)
-  );
-
-  return items.filter(item => {
-    if (referencedIds.has(item.id)) return false;
-
-    return Boolean(
-      item.planName ||
-      item.equipmentNumber ||
-      item.frequency ||
-      item.maintenanceFrequency ||
-      item.equipmentId
-    );
-  });
-}
-
-// تحميل المعدات والخطط
-async function loadSection() {
-  if (!currentUser) return;
-
-  showStatus("جاري تحميل البيانات...");
-
-  try {
-    equipmentRecords = await readCollection("equipment");
-    planRecords = await readCollection("maintenancePlans");
-
-    if (currentSection === "equipment") {
-      renderEquipment();
-    } else {
-      renderPlans();
-    }
-
-    showStatus(
-      navigator.onLine
-        ? "تم تحميل البيانات من قاعدة البيانات"
-        : "تم عرض البيانات المحلية"
-    );
-
-  } catch (error) {
-    showStatus("تعذر تحميل البيانات: " + error.message);
+  if ($("tasksCount")) {
+    $("tasksCount").textContent = "—";
   }
 }
 
-// عرض المعدات
+/* =====================================
+   7. أسماء المعدات
+===================================== */
+
+function isHidden(item) {
+  return HIDDEN_EQUIPMENT_IDS.has(item.id) ||
+    HIDDEN_EQUIPMENT_IDS.has(item.equipment_number) ||
+    HIDDEN_EQUIPMENT_IDS.has(item.equipmentNumber);
+}
+
+function equipmentName(item) {
+  return item.equipment_name ||
+    item.equipmentName ||
+    item.name ||
+    item.planName ||
+    item.id ||
+    "معدة غير مسماة";
+}
+
+function equipmentOptions() {
+  return equipmentRecords
+    .filter(item => !isHidden(item))
+    .map(item => ({
+      value: item.id,
+      label: equipmentName(item)
+    }));
+}
+
+/* =====================================
+   8. قسم المعدات
+===================================== */
+
 function renderEquipment() {
-  content.replaceChildren();
+  const target = $("equipmentContent");
+  showCard(target, "قائمة معدات الشركة");
 
-  const visibleEquipment = equipmentRecords.filter(
-    item => !isHiddenEquipment(item)
-  );
+  const visible = equipmentRecords.filter(item => !isHidden(item));
 
-  const heading = make("h3", "معدات الشركة | Company Equipment");
-  content.appendChild(heading);
-
-  content.appendChild(
-    make("p", `عدد المعدات الظاهرة: ${visibleEquipment.length}`)
-  );
-
-  const possibleDuplicates = visibleEquipment.filter(
-    isPossibleDuplicate
-  );
-
-  if (possibleDuplicates.length) {
-    const warning = make(
-      "div",
-      "تنبيه: توجد سجلات محتملة التكرار للمجمدة رقم 2. تم الاحتفاظ بها جميعاً لحين مراجعتها.",
-      "item"
+  if (canManage()) {
+    target.appendChild(
+      makeButton("+ إضافة معدة", openEquipmentForm)
     );
-
-    warning.style.border = "1px solid #d97706";
-    warning.style.padding = "12px";
-    warning.style.marginBottom = "12px";
-
-    content.appendChild(warning);
   }
 
-  visibleEquipment.forEach(item => {
-    const card = make("div", "", "item");
+  visible.forEach(item => {
+    const card = createElement("div", "", "card");
 
     card.appendChild(
-      make("h3", getEquipmentName(item))
+      createElement("h3", equipmentName(item))
     );
 
     card.appendChild(
-      make("p", "رقم المعدة: " + item.id)
+      createElement("p", "رقم المعدة: " + item.id)
     );
 
     card.appendChild(
-      make(
+      createElement(
         "p",
         "الموديل: " +
-        (
-          item.compressor_model ||
-          item.compressorModel ||
-          item.model ||
-          "غير محدد"
-        )
+        (item.compressor_model || item.compressorModel || item.model || "غير محدد")
       )
     );
 
-    if (isPossibleDuplicate(item)) {
-      const duplicateNote = make(
-        "p",
-        "ملاحظة: سجل محتمل التكرار - يحتاج إلى مراجعة"
+    if (POSSIBLE_DUPLICATE_IDS.has(item.id)) {
+      card.appendChild(
+        createElement(
+          "p",
+          "سجل محتمل التكرار - يحتاج مراجعة، ولم يتم حذفه."
+        )
       );
-
-      duplicateNote.style.color = "#b45309";
-      card.appendChild(duplicateNote);
     }
 
-    content.appendChild(card);
+    target.appendChild(card);
   });
 }
 
-// الحصول على بنود الخطة
-function getPlanTasks(plan) {
-  if (plan.tasksDocumentId) {
-    const taskDoc = planRecords.find(
-      item => item.id === plan.tasksDocumentId
-    );
-
-    if (taskDoc) return normalizeTasks(taskDoc.tasks);
-  }
-
-  return normalizeTasks(plan.tasks);
-}
-
-// عرض خطط الصيانة
-function renderPlans() {
-  content.replaceChildren();
-
-  const plans = getVisiblePlans(planRecords);
-
-  content.appendChild(
-    make("h3", "خطط الصيانة | Maintenance Plans")
-  );
-
-  content.appendChild(
-    make("p", `عدد الخطط: ${plans.length}`)
-  );
-
-  content.appendChild(
-    button("+ إضافة خطة صيانة جديدة", () => openPlanForm())
-  );
-
-  if (!plans.length) {
-    content.appendChild(make("p", "لا توجد خطط صيانة."));
+function openEquipmentForm() {
+  if (!canManage()) {
+    alert("هذه العملية لمدير النظام فقط.");
     return;
   }
 
-  plans.forEach(plan => {
-    const card = make("div", "", "item");
+  const target = $("equipmentContent");
+  showCard(target, "إضافة معدة جديدة");
 
-    const equipmentName =
-      plan.equipmentName ||
-      plan.planName ||
-      plan.equipmentNumber ||
-      plan.equipmentId ||
-      plan.id;
+  const name = createInput("اسم المعدة");
+  const number = createInput("رقم المعدة");
+  const model = createInput("الموديل");
+  const refrigerant = createInput("غاز التبريد");
 
-    card.appendChild(make("h3", equipmentName));
-
-    card.appendChild(
-      make("p", "رقم المستند: " + plan.id)
-    );
-
-    card.appendChild(
-      make(
-        "p",
-        "التكرار: " +
-        (
-          plan.month ||
-          plan.frequency ||
-          plan.maintenanceFrequency ||
-          "غير محدد"
-        )
-      )
-    );
-
-    card.appendChild(
-      make(
-        "p",
-        "الفترة: " + (plan.intervalDays || 30) + " يوماً"
-      )
-    );
-
-    const tasks = getPlanTasks(plan);
-
-    card.appendChild(
-      make("p", "عدد بنود الصيانة: " + tasks.length)
-    );
-
-    const list = document.createElement("ol");
-
-    tasks.forEach(task => {
-      list.appendChild(make("li", task));
-    });
-
-    card.appendChild(list);
-
-    card.appendChild(
-      button("تعديل الخطة", () => openPlanForm(plan))
-    );
-
-    card.appendChild(
-      button("حذف الخطة", () => removePlan(plan), "secondary")
-    );
-
-    content.appendChild(card);
+  [name, number, model, refrigerant].forEach(item => {
+    target.appendChild(item.wrapper);
   });
-}
 
-// نموذج إضافة أو تعديل خطة
-function openPlanForm(plan = null) {
-  editingPlan = plan;
-  content.replaceChildren();
+  target.appendChild(makeButton("حفظ المعدة", async () => {
+    if (!name.input.value.trim() || !number.input.value.trim()) {
+      alert("اسم المعدة ورقمها مطلوبان.");
+      return;
+    }
 
-  const form = make("div", "", "item");
+    try {
+      await addDoc(collection(db, COLLECTIONS.equipment), {
+        equipment_name: name.input.value.trim(),
+        equipment_number: number.input.value.trim(),
+        compressor_model: model.input.value.trim(),
+        refrigerant: refrigerant.input.value.trim(),
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid
+      });
 
-  form.appendChild(
-    make(
-      "h3",
-      plan ? "تعديل خطة الصيانة" : "إضافة خطة صيانة جديدة"
-    )
-  );
-
-  // استبعاد المعدات المخفية من خيارات الخطط الجديدة
-  const visibleEquipment = equipmentRecords.filter(
-    item => !isHiddenEquipment(item)
-  );
-
-  const equipmentOptions = visibleEquipment.map(item => ({
-    value: item.id,
-    label: getEquipmentName(item)
+      await recordAudit("إضافة معدة", name.input.value);
+      await loadAllData();
+      renderEquipment();
+      alert("تمت إضافة المعدة.");
+    } catch (error) {
+      showError(error);
+    }
   }));
 
-  // إبقاء المعدة المخفية ظاهرة عند تعديل خطتها القديمة فقط
-  const selectedEquipmentId =
-    plan?.equipmentId || plan?.equipmentNumber || "";
-
-  if (
-    plan &&
-    selectedEquipmentId &&
-    !equipmentOptions.some(
-      item => item.value === selectedEquipmentId
-    )
-  ) {
-    const hiddenItem = equipmentRecords.find(
-      item =>
-        item.id === selectedEquipmentId ||
-        item.equipment_number === selectedEquipmentId ||
-        item.equipmentNumber === selectedEquipmentId
-    );
-
-    if (hiddenItem) {
-      equipmentOptions.push({
-        value: hiddenItem.id,
-        label: getEquipmentName(hiddenItem) + " (مخفية حالياً)"
-      });
-    }
-  }
-
-  const equipmentSelect = selectField(
-    "اختر المعدة",
-    equipmentOptions,
-    selectedEquipmentId
-  );
-
-  form.appendChild(equipmentSelect.wrapper);
-
-  const name = field(
-    "اسم الخطة",
-    plan?.planName || ""
-  );
-
-  form.appendChild(name.wrapper);
-
-  const interval = field(
-    "الفترة بالأيام",
-    plan?.intervalDays || 30,
-    "number"
-  );
-
-  form.appendChild(interval.wrapper);
-
-  const frequency = selectField(
-    "تكرار الصيانة",
-    [
-      { value: "monthly", label: "شهري" },
-      { value: "weekly", label: "أسبوعي" },
-      { value: "quarterly", label: "كل ثلاثة أشهر" },
-      { value: "yearly", label: "سنوي" }
-    ],
-    plan?.maintenanceFrequency || plan?.frequency || "monthly"
-  );
-
-  form.appendChild(frequency.wrapper);
-
-  const tasksArea = document.createElement("textarea");
-
-  tasksArea.style.cssText =
-    "width:100%;min-height:220px;padding:12px;border:1px solid #cbd5e1;border-radius:8px";
-
-  tasksArea.placeholder =
-    "اكتب كل بند صيانة في سطر مستقل";
-
-  tasksArea.value = getPlanTasks(plan || {}).join("\n");
-
-  form.appendChild(make("label", "بنود الصيانة"));
-  form.appendChild(tasksArea);
-
-  form.appendChild(
-    make(
-      "p",
-      "ضع كل مهمة في سطر مستقل، وسيتم حفظها كبند منفصل."
-    )
-  );
-
-  form.appendChild(
-    button("حفظ الخطة", async () => {
-      await savePlan({
-        plan,
-        equipmentId: equipmentSelect.input.value,
-        planName: name.input.value.trim(),
-        intervalDays: Number(interval.input.value),
-        frequency: frequency.input.value,
-        tasks: tasksArea.value
-          .split("\n")
-          .map(item => item.trim())
-          .filter(Boolean)
-      });
-    })
-  );
-
-  form.appendChild(
-    button("إلغاء", renderPlans, "secondary")
-  );
-
-  content.appendChild(form);
+  target.appendChild(makeButton("إلغاء", renderEquipment, "btn gray"));
 }
 
-// حفظ الخطة
-async function savePlan(data) {
-  const {
-    plan,
-    equipmentId,
-    planName,
-    intervalDays,
-    frequency,
-    tasks
-  } = data;
+/* =====================================
+   9. خطط الصيانة
+===================================== */
 
-  if (!equipmentId || !planName || !tasks.length) {
-    alert(
-      "يرجى اختيار المعدة وكتابة اسم الخطة وبند صيانة واحد على الأقل."
+function renderPlans() {
+  const target = $("plansContent");
+  showCard(target, "خطط الصيانة الوقائية");
+
+  if (canManage()) {
+    target.appendChild(
+      makeButton("+ إضافة خطة صيانة", openPlanForm)
     );
-    return;
   }
 
-  if (!Number.isFinite(intervalDays) || intervalDays < 1) {
-    alert("أدخل فترة صيانة صحيحة.");
-    return;
-  }
+  planRecords.forEach(plan => {
+    const card = createElement("div", "", "card");
 
-  if (!navigator.onLine) {
-    alert(
-      "لا يمكن إنشاء خطة جديدة الآن دون اتصال. احتفظ بالنص وأعد المحاولة عند عودة الإنترنت."
-    );
-    return;
-  }
-
-  try {
-    showStatus("جاري حفظ خطة الصيانة...");
-
-    const equipment = equipmentRecords.find(
-      item => item.id === equipmentId
+    card.appendChild(
+      createElement("h3", plan.planName || plan.equipmentName || plan.id)
     );
 
-    const equipmentName = equipment
-      ? getEquipmentName(equipment)
-      : equipmentId;
+    card.appendChild(
+      createElement("p", "المعدة: " + (plan.equipmentName || plan.equipmentNumber || plan.equipmentId || "غير محددة"))
+    );
 
-    const batch = writeBatch(db);
+    card.appendChild(
+      createElement("p", "الفترة: " + (plan.intervalDays || 30) + " يوماً")
+    );
 
-    let planRef;
-    let taskRef;
+    card.appendChild(
+      createElement("p", "التكرار: " + (plan.frequency || plan.maintenanceFrequency || "غير محدد"))
+    );
 
-    if (plan) {
-      planRef = doc(db, "maintenancePlans", plan.id);
+    if (Array.isArray(plan.tasks)) {
+      const list = document.createElement("ol");
 
-      if (plan.tasksDocumentId) {
-        taskRef = doc(
-          db,
-          "maintenancePlans",
-          plan.tasksDocumentId
-        );
+      plan.tasks.forEach(task => {
+        const value = typeof task === "string"
+          ? task
+          : task.description || task.tasks || "";
 
-        batch.update(taskRef, {
-          equipmentId,
-          equipmentName,
-          tasks,
-          intervalDays,
-          updatedAt: serverTimestamp()
-        });
-
-      } else {
-        // الحفاظ على شكل بنود الخطة القديمة
-        const oldTasks = Array.isArray(plan.tasks)
-          ? plan.tasks
-          : [];
-
-        const usesTaskObjects = oldTasks.some(
-          task => task && typeof task === "object"
-        );
-
-        const tasksToSave = usesTaskObjects
-          ? tasks.map((task, index) => {
-              const oldTask = oldTasks[index];
-
-              if (
-                oldTask &&
-                typeof oldTask === "object"
-              ) {
-                if ("description" in oldTask && !("tasks" in oldTask)) {
-                  return {
-                    ...oldTask,
-                    description: task
-                  };
-                }
-
-                return {
-                  ...oldTask,
-                  tasks: task
-                };
-              }
-
-              return { tasks: task };
-            })
-          : tasks;
-
-        batch.update(planRef, {
-          tasks: tasksToSave,
-          updatedAt: serverTimestamp()
-        });
-      }
-
-      batch.update(planRef, {
-        equipmentId,
-        equipmentNumber: equipmentId,
-        equipmentName,
-        planName,
-        intervalDays,
-        frequency,
-        maintenanceFrequency: frequency,
-        month: frequency === "monthly" ? "شهري" : frequency,
-        updatedAt: serverTimestamp()
+        if (value) list.appendChild(createElement("li", value));
       });
 
-    } else {
-      taskRef = doc(collection(db, "maintenancePlans"));
-      planRef = doc(collection(db, "maintenancePlans"));
+      card.appendChild(list);
+    }
+
+    target.appendChild(card);
+  });
+}
+
+function openPlanForm() {
+  if (!canManage()) {
+    alert("إضافة الخطط لمدير النظام فقط حالياً.");
+    return;
+  }
+
+  const target = $("plansContent");
+  showCard(target, "إضافة خطة صيانة");
+
+  const equipment = createSelect("المعدة", equipmentOptions());
+  const name = createInput("اسم الخطة");
+  const interval = createInput("الفترة بالأيام", "30", "number");
+
+  const frequency = createSelect("التكرار", [
+    { value: "monthly", label: "شهري" },
+    { value: "weekly", label: "أسبوعي" },
+    { value: "quarterly", label: "كل ثلاثة أشهر" },
+    { value: "yearly", label: "سنوي" }
+  ]);
+
+  const tasks = createTextarea("بنود الصيانة - كل بند في سطر");
+
+  [equipment, name, interval, frequency, tasks].forEach(item => {
+    target.appendChild(item.wrapper);
+  });
+
+  target.appendChild(makeButton("حفظ الخطة", async () => {
+    const taskList = tasks.input.value
+      .split("\n")
+      .map(value => value.trim())
+      .filter(Boolean);
+
+    if (!equipment.input.value || !name.input.value.trim() || !taskList.length) {
+      alert("أكمل بيانات الخطة وبنود الصيانة.");
+      return;
+    }
+
+    try {
+      const selected = equipmentRecords.find(
+        item => item.id === equipment.input.value
+      );
+
+      const batch = writeBatch(db);
+      const taskRef = doc(collection(db, COLLECTIONS.plans));
+      const planRef = doc(collection(db, COLLECTIONS.plans));
 
       batch.set(taskRef, {
-        equipmentId,
-        equipmentName,
-        tasks,
-        intervalDays,
+        equipmentId: equipment.input.value,
+        equipmentName: selected ? equipmentName(selected) : "",
+        tasks: taskList,
         createdAt: serverTimestamp()
       });
 
       batch.set(planRef, {
-        planName,
-        equipmentId,
-        equipmentNumber: equipmentId,
-        equipmentName,
+        planName: name.input.value.trim(),
+        equipmentId: equipment.input.value,
+        equipmentNumber: equipment.input.value,
+        equipmentName: selected ? equipmentName(selected) : "",
         tasksDocumentId: taskRef.id,
-        intervalDays,
-        frequency,
-        maintenanceFrequency: frequency,
-        month: frequency === "monthly" ? "شهري" : frequency,
+        intervalDays: Number(interval.input.value) || 30,
+        frequency: frequency.input.value,
+        maintenanceFrequency: frequency.input.value,
         planStatus: "active",
         assignedTo: currentUser.email,
+        createdAt: serverTimestamp()
+      });
+
+      await batch.commit();
+
+      await recordAudit("إضافة خطة صيانة", name.input.value);
+      await loadAllData();
+      renderPlans();
+
+      alert("تم حفظ الخطة.");
+    } catch (error) {
+      showError(error);
+    }
+  }));
+
+  target.appendChild(makeButton("إلغاء", renderPlans, "btn gray"));
+}
+
+/* =====================================
+   10. الأعطال المفاجئة
+===================================== */
+
+function renderFaults() {
+  const target = $("faultsContent");
+  showCard(target, "سجل الأعطال والمشكلات");
+
+  if (canReport()) {
+    target.appendChild(
+      makeButton("+ تسجيل عطل جديد", openFaultForm)
+    );
+  }
+
+  faultRecords.forEach(fault => {
+    const card = createElement("div", "", "card");
+
+    card.appendChild(
+      createElement("h3", fault.equipmentName || fault.equipmentId)
+    );
+
+    card.appendChild(
+      createElement("p", "نوع العطل: " + (fault.type || "غير محدد"))
+    );
+
+    card.appendChild(
+      createElement("p", "الوصف: " + (fault.description || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "درجة الخطورة: " + (fault.severity || "عادية"))
+    );
+
+    card.appendChild(
+      createElement("p", "الحالة: " + (fault.status || "مفتوح"))
+    );
+
+    card.appendChild(
+      createElement("p", "الفني: " + (fault.technicianName || fault.reportedBy || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "الإجراءات: " + (fault.actionsTaken || "لم تسجل بعد"))
+    );
+
+    card.appendChild(
+      createElement("p", "التاريخ: " + formatDate(fault.createdAt))
+    );
+
+    if (isAdmin() && fault.status !== "closed") {
+      card.appendChild(
+        makeButton("إغلاق العطل", () => closeFault(fault))
+      );
+    }
+
+    target.appendChild(card);
+  });
+}
+
+function openFaultForm() {
+  if (!canReport()) {
+    alert("ليس لديك صلاحية تسجيل الأعطال.");
+    return;
+  }
+
+  const target = $("faultsContent");
+  showCard(target, "تسجيل عطل مفاجئ");
+
+  const equipment = createSelect("المعدة", equipmentOptions());
+
+  const type = createInput("نوع العطل");
+  const severity = createSelect("درجة الخطورة", [
+    { value: "low", label: "منخفضة" },
+    { value: "medium", label: "متوسطة" },
+    { value: "high", label: "عالية" },
+    { value: "critical", label: "حرجة" }
+  ]);
+
+  const description = createTextarea("وصف المشكلة");
+  const technician = createInput("الفني المسؤول");
+  const actions = createTextarea("الإجراءات المتخذة");
+  const notes = createTextarea("ملاحظات إضافية");
+
+  [equipment, type, severity, description, technician, actions, notes]
+    .forEach(item => target.appendChild(item.wrapper));
+
+  target.appendChild(makeButton("حفظ البلاغ", async () => {
+    const selected = equipmentRecords.find(
+      item => item.id === equipment.input.value
+    );
+
+    if (!equipment.input.value || !description.input.value.trim()) {
+      alert("اختر المعدة واكتب وصف العطل.");
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, COLLECTIONS.faults), {
+        equipmentId: equipment.input.value,
+        equipmentName: selected ? equipmentName(selected) : "",
+        type: type.input.value.trim(),
+        severity: severity.input.value,
+        description: description.input.value.trim(),
+        technicianName: technician.input.value.trim(),
+        actionsTaken: actions.input.value.trim(),
+        notes: notes.input.value.trim(),
+        reportedBy: currentUser.email,
+        reportedByUid: currentUser.uid,
+        status: "open",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
+
+      await recordAudit("تسجيل عطل", description.input.value);
+      await loadAllData();
+      renderFaults();
+
+      alert("تم تسجيل العطل.");
+    } catch (error) {
+      showError(error);
     }
+  }));
 
-    await batch.commit();
+  target.appendChild(makeButton("إلغاء", renderFaults, "btn gray"));
+}
 
-    alert("تم حفظ خطة الصيانة بنجاح.");
-    await loadSection();
+async function closeFault(fault) {
+  if (!isAdmin()) {
+    alert("إغلاق الأعطال لمدير النظام فقط.");
+    return;
+  }
 
+  if (!confirm("هل تريد إغلاق هذا العطل؟")) return;
+
+  try {
+    await updateDoc(doc(db, COLLECTIONS.faults, fault.id), {
+      status: "closed",
+      updatedAt: serverTimestamp(),
+      closedBy: currentUser.uid
+    });
+
+    await recordAudit("إغلاق عطل", fault.id);
+    await loadAllData();
+    renderFaults();
   } catch (error) {
-    console.error(error);
-    showStatus("تعذر حفظ الخطة: " + error.message);
-    alert("لم يتم حفظ الخطة: " + error.message);
+    showError(error);
   }
 }
 
-// حذف الخطة
-async function removePlan(plan) {
-  const approved = confirm(
-    "هل أنت متأكد من حذف خطة الصيانة؟ سيتم حذف مستند بنودها المرتبط أيضاً."
+/* =====================================
+   11. السجل اليومي للمجمدات
+===================================== */
+
+function renderDailyLogs() {
+  const target = $("dailyLogContent");
+  showCard(target, "السجل اليومي للمجمدات");
+
+  if (canDailyLog()) {
+    target.appendChild(
+      makeButton("+ إضافة سجل وردية", openDailyForm)
+    );
+  }
+
+  const records = [...dailyRecords].sort((a, b) => {
+    return safeText(b.date).localeCompare(safeText(a.date));
+  });
+
+  records.forEach(record => {
+    const card = createElement("div", "", "card");
+
+    card.appendChild(
+      createElement("h3", record.equipmentName || record.equipmentId)
+    );
+
+    card.appendChild(
+      createElement("p", "التاريخ: " + (record.date || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "الوردية: " + (record.shift || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "وقت التشغيل: " + (record.startTime || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "وقت الإيقاف: " + (record.stopTime || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "كمية الإنتاج: " + (record.productionQuantity ?? "") + " " + (record.productionUnit || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "اكتمال التجميد: " + (record.freezeCompletedAt || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "الفني: " + (record.technicianName || ""))
+    );
+
+    card.appendChild(
+      createElement("p", "الملاحظات: " + (record.notes || ""))
+    );
+
+    target.appendChild(card);
+  });
+}
+
+function openDailyForm() {
+  if (!canDailyLog()) {
+    alert("ليس لديك صلاحية تسجيل الوردية.");
+    return;
+  }
+
+  const target = $("dailyLogContent");
+  showCard(target, "إضافة سجل يومي جديد");
+
+  const freezerOptions = equipmentOptions().filter(item => {
+    const value = item.value.toLowerCase();
+    const label = item.label.toLowerCase();
+
+    return (
+      value.includes("freezer") ||
+      value.includes("مجمد") ||
+      value.includes("freez") ||
+      label.includes("مجمد")
+    );
+  });
+
+  const equipment = createSelect(
+    "المجمدة",
+    freezerOptions.length
+      ? freezerOptions
+      : [
+          { value: "FREEZER-01", label: "المجمدة رقم 1" },
+          { value: "FREEZER-02", label: "المجمدة رقم 2" }
+        ]
   );
 
-  if (!approved) return;
+  const date = createInput("التاريخ", new Date().toISOString().slice(0, 10), "date");
 
-  if (!navigator.onLine) {
-    alert("يلزم الاتصال بالإنترنت لحذف الخطة.");
+  const shift = createSelect("الوردية", [
+    { value: "الأولى", label: "الوردية الأولى" },
+    { value: "الثانية", label: "الوردية الثانية" },
+    { value: "الثالثة", label: "الوردية الثالثة" }
+  ]);
+
+  const start = createInput("وقت التشغيل", "", "time");
+  const stop = createInput("وقت الإيقاف", "", "time");
+  const quantity = createInput("كمية الإنتاج", "", "number");
+  const unit = createSelect("وحدة الإنتاج", [
+    { value: "طن", label: "طن" },
+    { value: "كجم", label: "كيلوجرام" },
+    { value: "صندوق", label: "صندوق" },
+    { value: "أخرى", label: "أخرى" }
+  ]);
+
+  const completion = createInput("ساعة اكتمال التجميد", "", "time");
+  const technician = createInput("اسم الفني");
+  const notes = createTextarea("الملاحظات");
+
+  [
+    equipment, date, shift, start, stop,
+    quantity, unit, completion, technician, notes
+  ].forEach(item => target.appendChild(item.wrapper));
+
+  target.appendChild(makeButton("حفظ سجل الوردية", async () => {
+    if (!equipment.input.value || !date.input.value || !technician.input.value.trim()) {
+      alert("اختر المجمدة والتاريخ واكتب اسم الفني.");
+      return;
+    }
+
+    if (quantity.input.value && Number(quantity.input.value) < 0) {
+      alert("كمية الإنتاج لا يمكن أن تكون سالبة.");
+      return;
+    }
+
+    const selected = equipmentRecords.find(
+      item => item.id === equipment.input.value
+    );
+
+    try {
+      await addDoc(collection(db, COLLECTIONS.daily), {
+        equipmentId: equipment.input.value,
+        equipmentName: selected
+          ? equipmentName(selected)
+          : equipment.input.selectedOptions[0].textContent,
+        date: date.input.value,
+        shift: shift.input.value,
+        startTime: start.input.value,
+        stopTime: stop.input.value,
+        productionQuantity: quantity.input.value === ""
+          ? null
+          : Number(quantity.input.value),
+        productionUnit: unit.input.value,
+        freezeCompletedAt: completion.input.value,
+        technicianName: technician.input.value.trim(),
+        notes: notes.input.value.trim(),
+        createdBy: currentUser.uid,
+        createdByEmail: currentUser.email,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      await recordAudit(
+        "إضافة سجل وردية",
+        equipment.input.value + " - " + shift.input.value
+      );
+
+      await loadAllData();
+      renderDailyLogs();
+
+      alert("تم حفظ سجل الوردية.");
+    } catch (error) {
+      showError(error);
+    }
+  }));
+
+  target.appendChild(makeButton("إلغاء", renderDailyLogs, "btn gray"));
+}
+
+/* =====================================
+   12. المخازن وقطع الغيار
+===================================== */
+
+function renderStores() {
+  const target = $("storesContent");
+  showCard(target, "المخزن المركزي لقطع الغيار");
+
+  if (canUseStores()) {
+    target.append(
+      makeButton("+ إضافة صنف", openStockForm),
+      makeButton("استلام مخزني", () => openStockTransaction("receive")),
+      makeButton("صرف مخزني", () => openStockTransaction("issue")),
+      makeButton("تحديث القائمة", loadStores)
+    );
+  } else {
+    target.appendChild(
+      createElement("p", "ليس لديك صلاحية إدارة حركات المخزون.")
+    );
+  }
+
+  const table = document.createElement("div");
+  table.className = "table-wrap";
+
+  const tableElement = document.createElement("table");
+  const header = document.createElement("tr");
+
+  ["الصنف", "رقم الصنف", "الوحدة", "الرصيد"].forEach(value => {
+    header.appendChild(createElement("th", value));
+  });
+
+  tableElement.appendChild(header);
+
+  stockRecords.forEach(item => {
+    const row = document.createElement("tr");
+
+    [
+      item.name,
+      item.code,
+      item.unit,
+      item.quantity ?? 0
+    ].forEach(value => {
+      row.appendChild(createElement("td", value));
+    });
+
+    tableElement.appendChild(row);
+  });
+
+  table.appendChild(tableElement);
+  target.appendChild(table);
+}
+
+async function loadStores() {
+  try {
+    stockRecords = await readCollection(COLLECTIONS.stock);
+    renderStores();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+function openStockForm() {
+  if (!canManage()) {
+    alert("إضافة الأصناف لمدير النظام فقط حالياً.");
+    return;
+  }
+
+  const target = $("storesContent");
+  showCard(target, "إضافة صنف مخزني");
+
+  const name = createInput("اسم الصنف");
+  const code = createInput("رقم الصنف");
+  const unit = createInput("وحدة القياس");
+  const quantity = createInput("الرصيد الافتتاحي", "0", "number");
+  const minimum = createInput("حد إعادة الطلب", "0", "number");
+
+  [name, code, unit, quantity, minimum].forEach(item => {
+    target.appendChild(item.wrapper);
+  });
+
+  target.appendChild(makeButton("حفظ الصنف", async () => {
+    if (!name.input.value.trim() || !code.input.value.trim()) {
+      alert("اسم الصنف ورقمه مطلوبان.");
+      return;
+    }
+
+    if (Number(quantity.input.value) < 0 || Number(minimum.input.value) < 0) {
+      alert("لا يمكن إدخال رصيد أو حد سالب.");
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, COLLECTIONS.stock), {
+        name: name.input.value.trim(),
+        code: code.input.value.trim(),
+        unit: unit.input.value.trim(),
+        quantity: Number(quantity.input.value || 0),
+        minimumQuantity: Number(minimum.input.value || 0),
+        createdAt: serverTimestamp(),
+        createdBy: currentUser.uid
+      });
+
+      await recordAudit("إضافة صنف مخزني", name.input.value);
+      await loadAllData();
+      renderStores();
+
+      alert("تمت إضافة الصنف.");
+    } catch (error) {
+      showError(error);
+    }
+  }));
+
+  target.appendChild(makeButton("إلغاء", renderStores, "btn gray"));
+}
+
+function openStockTransaction(type) {
+  if (!canUseStores()) {
+    alert("ليس لديك صلاحية حركة المخزون.");
+    return;
+  }
+
+  if (!stockRecords.length) {
+    alert("لا توجد أصناف في المخزن.");
+    return;
+  }
+
+  const target = $("storesContent");
+  showCard(target, type === "receive" ? "استلام مخزني" : "صرف مخزني");
+
+  const itemSelect = createSelect(
+    "الصنف",
+    stockRecords.map(item => ({
+      value: item.id,
+      label: item.name + " - الرصيد: " + (item.quantity ?? 0)
+    }))
+  );
+
+  const quantity = createInput("الكمية", "1", "number");
+  const reference = createInput("رقم المستند أو الجهة");
+  const notes = createTextarea("ملاحظات");
+
+  [itemSelect, quantity, reference, notes].forEach(item => {
+    target.appendChild(item.wrapper);
+  });
+
+  target.appendChild(makeButton("تأكيد الحركة", async () => {
+    const item = stockRecords.find(
+      value => value.id === itemSelect.input.value
+    );
+
+    const amount = Number(quantity.input.value);
+
+    if (!item || !Number.isFinite(amount) || amount <= 0) {
+      alert("أدخل كمية صحيحة.");
+      return;
+    }
+
+    const oldQuantity = Number(item.quantity || 0);
+    const newQuantity = type === "receive"
+      ? oldQuantity + amount
+      : oldQuantity - amount;
+
+    if (newQuantity < 0) {
+      alert("الرصيد غير كافٍ للصرف.");
+      return;
+    }
+
+    try {
+      const batch = writeBatch(db);
+
+      batch.update(doc(db, COLLECTIONS.stock, item.id), {
+        quantity: newQuantity,
+        updatedAt: serverTimestamp()
+      });
+
+      const transactionRef = doc(collection(db, COLLECTIONS.transactions));
+
+      batch.set(transactionRef, {
+        itemId: item.id,
+        itemName: item.name,
+        type,
+        quantity: amount,
+        previousBalance: oldQuantity,
+        newBalance: newQuantity,
+        reference: reference.input.value.trim(),
+        notes: notes.input.value.trim(),
+        createdBy: currentUser.uid,
+        createdByEmail: currentUser.email,
+        createdAt: serverTimestamp()
+      });
+
+      await batch.commit();
+
+      await recordAudit(
+        type === "receive" ? "استلام مخزني" : "صرف مخزني",
+        item.name + " - " + amount
+      );
+
+      await loadAllData();
+      renderStores();
+
+      alert("تم تسجيل الحركة وتحديث الرصيد.");
+    } catch (error) {
+      showError(error);
+    }
+  }));
+
+  target.appendChild(makeButton("إلغاء", renderStores, "btn gray"));
+}
+
+/* =====================================
+   13. المستخدمون والصلاحيات
+===================================== */
+
+async function renderUsers() {
+  const target = $("usersContent");
+  showCard(target, "المستخدمون والصلاحيات");
+
+  if (!isAdmin()) {
+    target.appendChild(
+      createElement("p", "عرض المستخدمين وإدارة صلاحياتهم متاح لمدير النظام فقط.")
+    );
     return;
   }
 
   try {
-    const batch = writeBatch(db);
+    const users = await readCollection(COLLECTIONS.users);
 
-    batch.delete(
-      doc(db, "maintenancePlans", plan.id)
-    );
+    users.forEach(user => {
+      const card = createElement("div", "", "card");
 
-    if (plan.tasksDocumentId) {
-      batch.delete(
-        doc(db, "maintenancePlans", plan.tasksDocumentId)
+      card.appendChild(
+        createElement("p", "البريد: " + (user.email || user.id))
       );
-    }
 
-    await batch.commit();
+      card.appendChild(
+        createElement("p", "اسم المستخدم: " + (user.username || "غير محدد"))
+      );
 
-    alert("تم حذف الخطة.");
-    await loadSection();
+      card.appendChild(
+        createElement("p", "الدور: " + (ROLE_NAMES[user.role] || user.role))
+      );
 
+      card.appendChild(
+        createElement("p", "الحالة: " + (user.status || "غير محدد"))
+      );
+
+      target.appendChild(card);
+    });
+
+    target.appendChild(
+      createElement(
+        "p",
+        "تغيير الأدوار والتفويض الكامل يحتاج إلى إعداد آمن في Firebase وقواعد الصلاحيات."
+      )
+    );
   } catch (error) {
-    showStatus("تعذر الحذف: " + error.message);
+    target.appendChild(
+      createElement("p", "تعذر تحميل المستخدمين: " + error.message)
+    );
   }
 }
 
-// التنقل بين الأقسام
-$("equipmentTab").addEventListener("click", async () => {
-  currentSection = "equipment";
-  await loadSection();
+/* =====================================
+   14. التقارير
+===================================== */
+
+function renderReports() {
+  const target = $("reportsContent");
+  showCard(target, "التقارير والإحصائيات");
+
+  const summary = [
+    ["المعدات المسجلة", equipmentRecords.length],
+    ["خطط الصيانة", planRecords.length],
+    ["الأعطال المسجلة", faultRecords.length],
+    ["الأعطال المفتوحة", faultRecords.filter(item => item.status !== "closed").length],
+    ["سجلات الورديات", dailyRecords.length],
+    ["أصناف المخزن", stockRecords.length]
+  ];
+
+  summary.forEach(([label, value]) => {
+    const card = createElement("div", "", "card");
+    card.appendChild(createElement("strong", label));
+    card.appendChild(createElement("h2", value));
+    target.appendChild(card);
+  });
+
+  target.appendChild(
+    makeButton("تحديث التقارير", async () => {
+      await loadAllData();
+      renderReports();
+    })
+  );
+}
+
+/* =====================================
+   15. سجل العمليات
+===================================== */
+
+async function renderAudit() {
+  const target = $("auditContent");
+  showCard(target, "سجل العمليات");
+
+  if (!isAdmin()) {
+    target.appendChild(
+      createElement("p", "عرض سجل العمليات لمدير النظام فقط.")
+    );
+    return;
+  }
+
+  try {
+    const records = await readCollection(COLLECTIONS.audit);
+
+    records.sort((a, b) => {
+      const first = a.createdAt?.seconds || 0;
+      const second = b.createdAt?.seconds || 0;
+      return second - first;
+    });
+
+    records.forEach(record => {
+      const card = createElement("div", "", "card");
+
+      card.appendChild(
+        createElement("p", "العملية: " + (record.action || ""))
+      );
+
+      card.appendChild(
+        createElement("p", "التفاصيل: " + (record.details || ""))
+      );
+
+      card.appendChild(
+        createElement("p", "المستخدم: " + (record.userEmail || ""))
+      );
+
+      card.appendChild(
+        createElement("p", "التاريخ: " + formatDate(record.createdAt))
+      );
+
+      target.appendChild(card);
+    });
+  } catch (error) {
+    target.appendChild(
+      createElement("p", "تعذر قراءة سجل العمليات: " + error.message)
+    );
+  }
+}
+
+/* =====================================
+   16. ربط أزرار الواجهة
+===================================== */
+
+function connectNavigation() {
+  document.querySelectorAll(".nav-button").forEach(button => {
+    button.addEventListener("click", async () => {
+      const page = button.dataset.page;
+      showPage(page);
+
+      if (page === "equipment") renderEquipment();
+      if (page === "plans") renderPlans();
+      if (page === "faults") renderFaults();
+      if (page === "dailylog") renderDailyLogs();
+      if (page === "stores") renderStores();
+      if (page === "reports") renderReports();
+      if (page === "users") await renderUsers();
+      if (page === "audit") await renderAudit();
+    });
+  });
+}
+
+function connectButtons() {
+  $("addEquipmentButton")?.addEventListener("click", openEquipmentForm);
+  $("addPlanButton")?.addEventListener("click", openPlanForm);
+  $("addFaultButton")?.addEventListener("click", openFaultForm);
+  $("addDailyLogButton")?.addEventListener("click", openDailyForm);
+  $("addItemButton")?.addEventListener("click", openStockForm);
+  $("receiveButton")?.addEventListener("click", () => openStockTransaction("receive"));
+  $("issueButton")?.addEventListener("click", () => openStockTransaction("issue"));
+  $("inventoryButton")?.addEventListener("click", loadStores);
+}
+
+/* =====================================
+   17. تسجيل الدخول والخروج
+===================================== */
+
+$("loginButton")?.addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+
+  if (!email || !password) {
+    showMessage("أدخل البريد الإلكتروني وكلمة المرور.");
+    return;
+  }
+
+  $("loginButton").disabled = true;
+  showMessage("جاري تسجيل الدخول...");
+
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+  } catch (error) {
+    showMessage("تعذر تسجيل الدخول. تحقق من البيانات والاتصال.");
+    console.error(error);
+  } finally {
+    $("loginButton").disabled = false;
+  }
 });
 
-$("plansTab").addEventListener("click", async () => {
-  currentSection = "plans";
-  await loadSection();
+function showLogin() {
+  $("loginPage")?.classList.remove("hidden");
+  $("appContent")?.classList.add("hidden");
+  if ($("userLabel")) $("userLabel").textContent = "غير مسجل الدخول";
+}
+
+function showApplication() {
+  $("loginPage")?.classList.add("hidden");
+  $("appContent")?.classList.remove("hidden");
+
+  if ($("userLabel")) {
+    $("userLabel").textContent =
+      currentProfile.username ||
+      currentProfile.email ||
+      currentUser.email ||
+      "مستخدم";
+  }
+}
+
+async function createLogoutButton() {
+  if ($("logoutDynamicButton")) return;
+
+  const button = makeButton("تسجيل الخروج", async () => {
+    await signOut(auth);
+  }, "btn gray");
+
+  button.id = "logoutDynamicButton";
+  document.querySelector(".header")?.appendChild(button);
+}
+
+/* =====================================
+   18. التحقق من الصلاحيات عند الدخول
+===================================== */
+
+onAuthStateChanged(auth, async user => {
+  currentUser = user;
+  currentProfile = null;
+
+  if (!user) {
+    showLogin();
+    return;
+  }
+
+  showMessage("جاري التحقق من حساب المستخدم...");
+
+  try {
+    const profileRef = doc(db, COLLECTIONS.users, user.uid);
+    const profileSnapshot = await getDoc(profileRef);
+
+    if (!profileSnapshot.exists()) {
+      throw new Error("ملف المستخدم غير موجود في قاعدة البيانات.");
+    }
+
+    currentProfile = profileSnapshot.data();
+
+    const allowedRoles = [
+      "admin",
+      "manager",
+      "supervisor",
+      "technician",
+      "storekeeper",
+      "management"
+    ];
+
+    if (currentProfile.status !== "active") {
+      throw new Error("الحساب غير مفعل.");
+    }
+
+    if (!allowedRoles.includes(currentProfile.role)) {
+      throw new Error("هذا الحساب لا يملك صلاحية الدخول.");
+    }
+
+    showApplication();
+    await createLogoutButton();
+
+    connectNavigation();
+    connectButtons();
+
+    await loadAllData();
+
+    renderEquipment();
+
+    showPage("dashboard");
+
+    console.log(
+      "تم تسجيل الدخول:",
+      currentProfile.role
+    );
+
+  } catch (error) {
+    console.error(error);
+    alert("تعذر الدخول: " + error.message);
+    await signOut(auth);
+  }
 });
 
-$("refreshBtn").addEventListener("click", loadSection);
+/* =====================================
+   19. حالة الاتصال
+===================================== */
 
-$("logoutBtn").addEventListener("click", async () => {
-  await signOut(auth);
-  showStatus("تم تسجيل الخروج");
+window.addEventListener("online", () => {
+  console.log("عاد الاتصال بالإنترنت.");
+  if (currentUser) loadAllData();
 });
 
-updateConnection();
+window.addEventListener("offline", () => {
+  console.log("انقطع الاتصال بالإنترنت.");
+});
