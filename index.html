@@ -1,189 +1,428 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
-  <title>الجزيرة | إدارة الصيانة</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b52">
+<title>الجزيرة | نظام الصيانة والمخازن</title>
 
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #f1f5f9;
-      color: #172033;
-    }
-    header {
-      background: #0f766e;
-      color: white;
-      padding: 18px 16px;
-    }
-    header h2 { margin: 0 0 6px; }
-    header small { opacity: .9; }
-    main {
-      max-width: 1000px;
-      margin: auto;
-      padding: 14px;
-    }
-    .panel, .item {
-      background: white;
-      padding: 15px;
-      border-radius: 12px;
-      margin-bottom: 13px;
-      box-shadow: 0 2px 8px #0000000d;
-    }
-    input, select, textarea, button {
-      width: 100%;
-      padding: 12px;
-      margin: 6px 0;
-      border-radius: 8px;
-      font-size: 15px;
-    }
-    input, select, textarea {
-      border: 1px solid #cbd5e1;
-      background: white;
-      color: #172033;
-    }
-    textarea { min-height: 90px; resize: vertical; }
-    button {
-      border: 0;
-      background: #0f766e;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    button.secondary { background: #334155; }
-    button.danger { background: #b91c1c; }
-    button.light { background: #e2e8f0; color: #172033; }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    .tabs {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 7px;
-      margin-bottom: 12px;
-    }
-    .tabs button { margin: 0; min-height: 45px; }
-    .hidden { display: none !important; }
-    .muted { color: #64748b; font-size: 13px; }
-    .item h3 { margin: 0 0 10px; color: #0f766e; }
-    #status { padding: 11px; margin-bottom: 12px; }
-    #connection { font-weight: bold; }
-    .section-title { margin: 8px 0 12px; color: #0f766e; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-    }
-    .stat {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      padding: 12px;
-      border-radius: 10px;
-    }
-    .stat strong { display: block; font-size: 22px; margin-top: 5px; }
-    .actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 7px;
-    }
-    .actions button { margin: 3px 0; }
-    .field-label {
-      display: block;
-      font-weight: bold;
-      margin-top: 9px;
-      font-size: 14px;
-    }
-    .badge {
-      display: inline-block;
-      background: #e2e8f0;
-      color: #334155;
-      padding: 4px 8px;
-      border-radius: 20px;
-      font-size: 12px;
-      margin: 3px;
-    }
-    .badge.green { background: #dcfce7; color: #166534; }
-    .badge.red { background: #fee2e2; color: #991b1b; }
-    .badge.orange { background: #ffedd5; color: #9a3412; }
-    .empty {
-      text-align: center;
-      padding: 25px 10px;
-      color: #64748b;
-    }
-    .divider { border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0; }
-    @media (min-width: 700px) {
-      .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    }
-  </style>
+<style>
+:root{
+ --primary:#123b52;
+ --secondary:#176b87;
+ --background:#f1f5f8;
+ --white:#fff;
+ --text:#203342;
+ --border:#dce5eb;
+ --danger:#b42318;
+ --success:#16804a;
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Tahoma,Arial,sans-serif;
+ background:var(--background);
+ color:var(--text);
+}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.header{
+ background:var(--primary);
+ color:white;
+ min-height:64px;
+ padding:12px 18px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ position:sticky;
+ top:0;
+ z-index:40;
+}
+.brand{font-size:18px;font-weight:bold}
+.menu-button{
+ background:transparent;
+ color:white;
+ border:1px solid #ffffff66;
+ border-radius:8px;
+ padding:8px 13px;
+ font-size:20px;
+}
+.sidebar{
+ position:fixed;
+ top:64px;
+ right:0;
+ bottom:0;
+ width:270px;
+ background:white;
+ padding:14px;
+ overflow-y:auto;
+ z-index:60;
+ border-left:1px solid var(--border);
+ transform:translateX(110%);
+ transition:transform .25s;
+}
+.sidebar.open{transform:translateX(0)}
+.overlay{
+ display:none;
+ position:fixed;
+ inset:64px 0 0;
+ background:#0008;
+ z-index:50;
+}
+.overlay.show{display:block}
+.nav-button{
+ display:block;
+ width:100%;
+ text-align:right;
+ padding:13px;
+ margin-bottom:7px;
+ border:0;
+ border-radius:9px;
+ background:#f2f6f8;
+ color:var(--text);
+}
+.nav-button.active,
+.nav-button:hover{
+ background:#dceff5;
+ color:var(--secondary);
+ font-weight:bold;
+}
+main{
+ width:100%;
+ max-width:1500px;
+ margin:auto;
+ padding:20px;
+}
+.page{display:none}
+.page.active{display:block}
+.page-title{font-size:23px;margin:0 0 18px}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+ gap:14px;
+}
+.card{
+ background:white;
+ border:1px solid var(--border);
+ border-radius:12px;
+ padding:17px;
+ margin-bottom:14px;
+ min-width:0;
+}
+.stat{
+ font-size:27px;
+ color:var(--secondary);
+ font-weight:bold;
+ margin-top:10px;
+}
+.toolbar{
+ display:flex;
+ flex-wrap:wrap;
+ gap:9px;
+ margin-bottom:14px;
+}
+.btn{
+ border:0;
+ border-radius:8px;
+ padding:11px 16px;
+ background:var(--secondary);
+ color:white;
+}
+.btn.gray{background:#e8eef2;color:var(--text)}
+.btn.red{background:var(--danger)}
+.field{margin-bottom:13px}
+.field label{
+ display:block;
+ margin-bottom:6px;
+ font-size:14px;
+}
+.field input,.field select,.field textarea{
+ width:100%;
+ padding:11px;
+ border:1px solid var(--border);
+ border-radius:8px;
+ background:white;
+}
+.field textarea{min-height:90px}
+.form-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+ gap:12px;
+}
+.table-wrap{
+ overflow-x:auto;
+ background:white;
+ border:1px solid var(--border);
+ border-radius:10px;
+}
+table{
+ width:100%;
+ border-collapse:collapse;
+ min-width:650px;
+}
+th,td{
+ padding:12px;
+ border-bottom:1px solid var(--border);
+ text-align:right;
+}
+th{background:#f3f6f8}
+.notice{
+ background:#fff8e6;
+ border:1px solid #f2dfae;
+ padding:14px;
+ border-radius:9px;
+ line-height:1.8;
+ margin-bottom:14px;
+}
+.muted{color:#718096;font-size:13px}
+.hidden{display:none!important}
+#loginPage{
+ max-width:420px;
+ margin:45px auto;
+}
+@media(min-width:900px){
+ .sidebar{
+  transform:none;
+  width:235px;
+ }
+ main{
+  margin-right:235px;
+  width:calc(100% - 235px);
+ }
+ .menu-button{display:none}
+ .overlay{display:none!important}
+}
+@media(max-width:500px){
+ main{padding:12px}
+ .brand{font-size:15px}
+ .page-title{font-size:20px}
+}
+</style>
 </head>
 
 <body>
-  <header>
-    <h2>الجزيرة للصيانة</h2>
-    <small>نظام إدارة صيانة المعدات - شركة الجزيرة للموارد البحرية</small>
-  </header>
 
-  <main>
-    <div id="status" class="panel">جاري تجهيز التطبيق...</div>
+<header class="header">
+ <button class="menu-button" id="menuButton">☰</button>
+ <div class="brand">الجزيرة | إدارة الصيانة والمخازن</div>
+ <div id="userLabel" class="muted" style="color:white">نظام الإدارة</div>
+</header>
 
-    <!-- تسجيل الدخول -->
-    <section id="login" class="panel hidden">
-      <h3>تسجيل الدخول</h3>
-      <label class="field-label" for="email">البريد الإلكتروني</label>
-      <input id="email" type="email" placeholder="البريد الإلكتروني"
-        autocomplete="username">
+<div class="overlay" id="overlay"></div>
 
-      <label class="field-label" for="password">كلمة المرور</label>
-      <input id="password" type="password" placeholder="كلمة المرور"
-        autocomplete="current-password">
+<aside class="sidebar" id="sidebar">
+ <button class="nav-button active" data-page="dashboard">🏠 لوحة التحكم</button>
+ <button class="nav-button" data-page="equipment">⚙️ المعدات</button>
+ <button class="nav-button" data-page="stores">📦 إدارة المخازن</button>
+ <button class="nav-button" data-page="plans">🗓️ خطط الصيانة</button>
+ <button class="nav-button" data-page="tasks">🔧 مهام الصيانة</button>
+ <button class="nav-button" data-page="faults">🚨 الأعطال المفاجئة</button>
+ <button class="nav-button" data-page="dailylog">📋 السجل اليومي للمجمدات</button>
+ <button class="nav-button" data-page="reports">📊 التقارير</button>
+ <button class="nav-button" data-page="users">👥 المستخدمون والصلاحيات</button>
+ <button class="nav-button" data-page="audit">📝 سجل العمليات</button>
+ <button class="nav-button" data-page="settings">⚙️ الإعدادات</button>
+</aside>
 
-      <button id="loginBtn">تسجيل الدخول</button>
-      <p id="loginError" class="muted"></p>
-    </section>
+<main>
 
-    <!-- لوحة التحكم -->
-    <section id="dashboard" class="hidden">
-      <div class="panel">
-        <strong id="welcome">مرحباً بك</strong>
-        <p class="muted" id="userRole">الصلاحية: —</p>
-        <p class="muted" id="connection">حالة الاتصال: —</p>
-        <div class="actions">
-          <button id="refreshBtn">تحديث البيانات</button>
-          <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
-        </div>
-      </div>
+<section id="loginPage" class="card">
+ <h2>تسجيل الدخول</h2>
+ <p class="muted">الدخول للموظفين المصرح لهم فقط.</p>
 
-      <!-- الإحصائيات -->
-      <section id="overview" class="panel">
-        <h3 class="section-title">ملخص الصيانة</h3>
-        <div class="grid">
-          <div class="stat">المعدات<strong id="statEquipment">—</strong></div>
-          <div class="stat">خطط الصيانة<strong id="statPlans">—</strong></div>
-          <div class="stat">المهام المفتوحة<strong id="statOpenTasks">—</strong></div>
-          <div class="stat">المهام المتأخرة<strong id="statLateTasks">—</strong></div>
-        </div>
-      </section>
+ <div class="field">
+  <label>البريد الإلكتروني</label>
+  <input id="email" type="email" autocomplete="username">
+ </div>
 
-      <!-- أقسام التطبيق -->
-      <nav class="tabs" aria-label="أقسام التطبيق">
-        <button id="equipmentTab">المعدات</button>
-        <button id="plansTab">خطط الصيانة</button>
-        <button id="tasksTab">المهام</button>
-        <button id="reportsTab">التقارير</button>
-        <button id="usersTab">المستخدمون</button>
-        <button id="auditTab">سجل العمليات</button>
-      </nav>
+ <div class="field">
+  <label>كلمة المرور</label>
+  <input id="password" type="password" autocomplete="current-password">
+ </div>
 
-      <!-- محتوى الأقسام -->
-      <div id="content" class="panel">
-        جاري تحميل البيانات...
-      </div>
-    </section>
-  </main>
+ <button class="btn" id="loginButton" style="width:100%">تسجيل الدخول</button>
+ <p id="loginMessage" class="muted"></p>
+</section>
 
-  <script type="module" src="./app.js"></script>
+<div id="appContent" class="hidden">
+
+<section id="dashboard" class="page active">
+ <h2 class="page-title">لوحة التحكم الرئيسية</h2>
+
+ <div class="grid">
+  <div class="card">إجمالي المعدات<div class="stat" id="equipmentCount">0</div></div>
+  <div class="card">خطط الصيانة<div class="stat" id="plansCount">0</div></div>
+  <div class="card">الأعطال المفتوحة<div class="stat" id="faultsCount">0</div></div>
+  <div class="card">مهام الصيانة<div class="stat" id="tasksCount">0</div></div>
+ </div>
+
+ <div class="card">
+  <h3>مرحباً بكم في نظام الجزيرة</h3>
+  <p>منظومة إدارة المعدات والصيانة الوقائية والمخازن والأعطال والإنتاج.</p>
+ </div>
+</section>
+
+<section id="equipment" class="page">
+ <h2 class="page-title">إدارة المعدات</h2>
+ <div class="toolbar">
+  <button class="btn" id="addEquipmentButton">+ إضافة معدة</button>
+ </div>
+ <div class="card" id="equipmentContent">جاري تحميل المعدات...</div>
+</section>
+
+<section id="stores" class="page">
+ <h2 class="page-title">إدارة المخازن وقطع الغيار</h2>
+
+ <div class="notice">
+  المخزن المركزي لقطع الغيار. تتم إدارة الأصناف والأرصدة والاستلام والصرف والجرد.
+ </div>
+
+ <div class="grid">
+  <div class="card">
+   <h3>الأصناف</h3>
+   <p>إدارة قطع الغيار والمواد المخزنية.</p>
+   <button class="btn" id="addItemButton">إضافة صنف</button>
+  </div>
+
+  <div class="card">
+   <h3>الاستلام</h3>
+   <p>تسجيل المواد الواردة إلى المخزن.</p>
+   <button class="btn" id="receiveButton">استلام مخزني</button>
+  </div>
+
+  <div class="card">
+   <h3>الصرف</h3>
+   <p>صرف قطع الغيار للمعدات والفنيين.</p>
+   <button class="btn" id="issueButton">صرف مخزني</button>
+  </div>
+
+  <div class="card">
+   <h3>الجرد</h3>
+   <p>مراجعة الأرصدة والكميات.</p>
+   <button class="btn" id="inventoryButton">إدارة الجرد</button>
+  </div>
+ </div>
+
+ <div class="card" id="storesContent">بيانات المخزن ستظهر هنا بعد ربط قاعدة البيانات.</div>
+</section>
+
+<section id="plans" class="page">
+ <h2 class="page-title">خطط الصيانة الوقائية</h2>
+ <div class="toolbar">
+  <button class="btn" id="addPlanButton">+ إضافة خطة صيانة</button>
+ </div>
+ <div class="card" id="plansContent">جاري تحميل الخطط...</div>
+</section>
+
+<section id="tasks" class="page">
+ <h2 class="page-title">مهام الصيانة</h2>
+ <div class="card" id="tasksContent">
+  المهام المجدولة وقيد التنفيذ والمكتملة والمتأخرة.
+  لا تكتمل المهمة إلا بعد تسجيل نتائج الفني وحفظها.
+ </div>
+</section>
+
+<section id="faults" class="page">
+ <h2 class="page-title">الأعطال والمشكلات المفاجئة</h2>
+
+ <div class="notice">
+  سجل مستقل للأعطال مرتبط بالمعدات، مع بيانات البلاغ والفني والإصلاح وقطع الغيار والتقارير.
+ </div>
+
+ <div class="toolbar">
+  <button class="btn" id="addFaultButton">+ تسجيل عطل جديد</button>
+ </div>
+
+ <div class="card" id="faultsContent">سجلات الأعطال ستظهر هنا.</div>
+</section>
+
+<section id="dailylog" class="page">
+ <h2 class="page-title">السجل اليومي للمجمدات</h2>
+
+ <div class="notice">
+  سجل يومي للمجمدتين رقم 1 ورقم 2، مقسم إلى ثلاث ورديات.
+  يشمل وقت التشغيل والإيقاف وكمية الإنتاج ووقت اكتمال التجميد واسم الفني والملاحظات.
+ </div>
+
+ <div class="toolbar">
+  <button class="btn" id="addDailyLogButton">+ إضافة سجل وردية</button>
+ </div>
+
+ <div class="card" id="dailyLogContent">السجلات اليومية ستظهر هنا بعد ربط قاعدة البيانات.</div>
+</section>
+
+<section id="reports" class="page">
+ <h2 class="page-title">التقارير والإحصائيات</h2>
+ <div class="card" id="reportsContent">
+  تقارير المعدات والصيانة والأعطال والمخزون والإنتاج.
+ </div>
+</section>
+
+<section id="users" class="page">
+ <h2 class="page-title">المستخدمون والصلاحيات</h2>
+ <div class="notice">
+  مدير النظام والمستخدم المفوض من قبله يديران صلاحيات المستخدمين.
+  لا يجوز للمستخدم تعديل صلاحياته بنفسه.
+ </div>
+ <div class="card" id="usersContent">إدارة المستخدمين والتفويضات.</div>
+</section>
+
+<section id="audit" class="page">
+ <h2 class="page-title">سجل العمليات والتغييرات</h2>
+ <div class="card" id="auditContent">
+  سجل الإضافات والتعديلات والحذف والعمليات الإدارية.
+ </div>
+</section>
+
+<section id="settings" class="page">
+ <h2 class="page-title">إعدادات النظام</h2>
+ <div class="card">
+  <h3>المزامنة والنسخ الاحتياطي</h3>
+  <p>إعدادات التخزين المحلي والمزامنة السحابية عند توفر الإنترنت.</p>
+ </div>
+</section>
+
+</div>
+</main>
+
+<script>
+const sidebar=document.getElementById('sidebar');
+const overlay=document.getElementById('overlay');
+const menuButton=document.getElementById('menuButton');
+
+function closeSidebar(){
+ sidebar.classList.remove('open');
+ overlay.classList.remove('show');
+}
+
+menuButton.addEventListener('click',()=>{
+ sidebar.classList.toggle('open');
+ overlay.classList.toggle('show');
+});
+
+overlay.addEventListener('click',closeSidebar);
+
+document.querySelectorAll('.nav-button').forEach(button=>{
+ button.addEventListener('click',()=>{
+  document.querySelectorAll('.nav-button').forEach(item=>{
+   item.classList.remove('active');
+  });
+
+  button.classList.add('active');
+
+  document.querySelectorAll('.page').forEach(page=>{
+   page.classList.remove('active');
+  });
+
+  const target=document.getElementById(button.dataset.page);
+  if(target) target.classList.add('active');
+
+  closeSidebar();
+ });
+});
+</script>
+
+<script type="module" src="./app.js"></script>
 </body>
 </html>
