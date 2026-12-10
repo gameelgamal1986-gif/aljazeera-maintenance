@@ -27,16 +27,16 @@
       touch-action: pan-y;
       margin: 0;
       font-family: Arial, sans-serif;
-      background: #f1f5f9;
-      color: #172033;
+      background: #f1f5fd;
+      color: #20334b;
     }
     header {
-      background: #0f766e;
-      color: white;
-      padding: 18px 16px;
+      background: #f1f5fd;
+      color: #142d4a;
+      padding: 24px 22px 18px;
     }
-    header h2 { margin: 0 0 6px; }
-    header small { opacity: .9; }
+    header h2 { margin: 0 0 6px; font-size: 30px; font-weight: 800; }
+    header small { opacity: .78; color: #61758d; font-size: 15px; }
     main {
       min-height: calc(100vh - 90px);
       max-width: 1000px;
@@ -47,10 +47,11 @@
     }
     .panel, .item {
       background: white;
-      padding: 15px;
-      border-radius: 12px;
-      margin-bottom: 13px;
-      box-shadow: 0 2px 8px #0000000d;
+      padding: 18px;
+      border: 1px solid #e1e8f1;
+      border-radius: 20px;
+      margin-bottom: 15px;
+      box-shadow: 0 5px 20px #1d35570b;
     }
     input, select, textarea, button {
       width: 100%;
@@ -67,12 +68,13 @@
     textarea { min-height: 90px; resize: vertical; }
     button {
       border: 0;
-      background: #0f766e;
-      color: white;
+      background: #eaf1f8;
+      color: #244866;
       font-weight: bold;
+      border: 1px solid #dbe5ef;
       cursor: pointer;
     }
-    button.secondary { background: #334155; }
+    button.secondary { background: #e6edf5; color: #244866; }
     button.danger { background: #b91c1c; }
     button.light { background: #e2e8f0; color: #172033; }
     button:disabled { opacity: .5; cursor: not-allowed; }
@@ -103,10 +105,10 @@
     button { touch-action: manipulation; }
     .hidden { display: none !important; }
     .muted { color: #64748b; font-size: 13px; }
-    .item h3 { margin: 0 0 10px; color: #0f766e; }
+    .item h3 { margin: 0 0 10px; color: #193653; }
     #status { padding: 11px; margin-bottom: 12px; }
     #connection { font-weight: bold; }
-    .section-title { margin: 8px 0 12px; color: #0f766e; }
+    .section-title { margin: 8px 0 12px; color: #193653; }
     .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -159,7 +161,7 @@
 <body>
   <header>
     <h2>الجزيرة للصيانة</h2>
-    <small>نظام إدارة صيانة المعدات - شركة الجزيرة للموارد البحرية</small>
+    <small>Maintenance Management System<br>Aljazeera Marine Resources Company</small>
   </header>
 
   <main>
