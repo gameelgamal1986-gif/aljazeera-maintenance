@@ -297,7 +297,7 @@ onAuthStateChanged(auth, async user => {
 
     if (
       profile.status !== "active" ||
-      !["admin", "manager", "supervisor", "technician", "management"].includes(profile.role)
+      !["admin", "manager", "supervisor", "technician", "management", "storekeeper", "warehouse_manager"].includes(profile.role)
     ) {
       throw new Error("الحساب غير مفعل أو لا يملك صلاحية الدخول");
     }
