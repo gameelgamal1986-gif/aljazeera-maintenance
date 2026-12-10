@@ -514,20 +514,42 @@ function dailyField(label,value,key,type="text",disabled=false){
  const w=dailyEl("div","","daily-field"),l=dailyEl("label",label),i=document.createElement(type==="textarea"?"textarea":"input");
  if(type!=="textarea")i.type=type;i.value=value??"";i.disabled=disabled;i.dataset.dailyKey=key;w.append(l,i);return {wrap:w,input:i};
 }
-function dailySelect(label,options,value,key){
+function dailySelect(label,options,value,key,disabled=false){
  const w=dailyEl("div","","daily-field"),l=dailyEl("label",label),i=document.createElement("select");
  options.forEach(x=>{const o=document.createElement("option");o.value=x.value;o.textContent=x.label;i.append(o);});
- i.value=value;i.dataset.dailyKey=key;w.append(l,i);return {wrap:w,input:i};
+ i.value=value;i.disabled=disabled;i.dataset.dailyKey=key;w.append(l,i);return {wrap:w,input:i};
 }
 function dailyGridTable(title,cols,group,values){
  const sec=dailyEl("section");sec.appendChild(dailyEl("div",title,"daily-title"));
  const wrap=dailyEl("div","","daily-table-wrap"),table=dailyEl("table","","daily-table"),head=dailyEl("tr");
  cols.forEach(c=>head.appendChild(dailyEl("th",c.label)));
- const thead=dailyEl("thead");thead.appendChild(head);const tr=dailyEl("tr");
- cols.forEach(c=>{const td=dailyEl("td"),i=document.createElement("input");i.type=c.type||"text";i.value=values[group+"."+c.key]||"";i.dataset.dailyKey=group+"."+c.key;td.append(i);tr.append(td);});
- const tbody=dailyEl("tbody");tbody.append(tr);table.append(thead,tbody);wrap.append(table);sec.append(wrap);return sec;
+ const thead=dailyEl("thead");thead.appendChild(head);const tbody=dailyEl("tbody");
+ const addRow=(rowValues={})=>{
+  const tr=dailyEl("tr");
+  cols.forEach(c=>{const td=dailyEl("td"),i=document.createElement("input");i.type=c.type||"text";i.value=rowValues[c.key]||"";i.dataset.dailyGroup=group;i.dataset.dailyColumn=c.key;td.append(i);tr.append(td);});
+  tbody.append(tr);
+ };
+ const oldRows=Array.isArray(values[group])?values[group]:null;
+ if(oldRows?.length)oldRows.forEach(row=>addRow(row));
+ else {const legacy={};cols.forEach(c=>legacy[c.key]=values[group+"."+c.key]||"");addRow(legacy);}
+ table.append(thead,tbody);wrap.append(table);sec.append(wrap);
+ const add=button("＋ إضافة صف",()=>addRow());add.classList.add("secondary");sec.append(add);
+ return sec;
 }
-function dailyRead(root){const out={};root.querySelectorAll("[data-daily-key]").forEach(i=>out[i.dataset.dailyKey]=i.value.trim());return out;}
+function dailyRead(root){
+ const out={};
+ root.querySelectorAll("[data-daily-key]").forEach(i=>out[i.dataset.dailyKey]=i.value.trim());
+ root.querySelectorAll("[data-daily-group]").forEach(i=>{
+  const g=i.dataset.dailyGroup;
+  if(!out[g])out[g]=[];
+  let row=out[g][out[g].length-1];
+  const inputs=[...root.querySelectorAll('[data-daily-group="'+g+'"]')];
+  const rowIndex=[...i.closest("tbody").children].indexOf(i.closest("tr"));
+  if(!out[g][rowIndex])out[g][rowIndex]={};
+  out[g][rowIndex][i.dataset.dailyColumn]=i.value.trim();
+ });
+ return out;
+}
 async function renderDailyWork(){
  dailyStyles();sectionHeading("العمل اليومي","DAILY LOG BOOK");content.classList.add("daily-shell");
  const intro=dailyEl("div","","daily-paper");intro.append(dailyBrand("DAILY LOG BOOK"),dailyEl("p","سجل مستقل لكل نموذج ولكل وردية، مع منع تكرار الوردية في التاريخ نفسه.","daily-note"));content.append(intro);
@@ -554,9 +576,9 @@ function openDailyLogForm(formType,existing=null){
  content.replaceChildren();const paper=dailyEl("div","","daily-paper");
  paper.appendChild(dailyBrand(isFreezer?"TSMC 108E RECIPROCATING COMPRESSOR":"سجل محطة التبريد"));
  const old=existing||{},values=old.values||old.readings||{},hdr=dailyEl("div","","daily-grid");
- const date=dailyField("Date — التاريخ",old.date||new Date().toLocaleDateString("en-CA"),"date","date",!!existing&&!admin);
- const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||"shift1","shift");
- const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!!existing&&!admin);
+ const today=new Date().toLocaleDateString("en-CA"); const currentShift=(new Date().getHours()>=8&&new Date().getHours()<16)?"shift1":(new Date().getHours()>=16)?"shift2":"shift3";\n const date=dailyField("Date — التاريخ",old.date||today,"date","date",!admin);
+ const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||(admin?"shift1":currentShift),"shift",!admin);
+ const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!admin);
  hdr.append(date.wrap,shift.wrap,op.wrap);paper.append(hdr);
  const group=(title,fields)=>{
   paper.appendChild(dailyEl("div",title,"daily-title"));const g=dailyEl("div","","daily-grid");
@@ -589,7 +611,7 @@ function openDailyLogForm(formType,existing=null){
  const sig=dailyField("Operator Signature — توقيع المشغل",old.operatorSignature||"","signature");paper.append(sig.wrap);
  const actions=dailyEl("div","","daily-actions");
  actions.append(button(existing?"حفظ التعديلات":"حفظ سجل الوردية",async()=>{
-  const d=date.input.value,sh=shift.input.value,name=op.input.value.trim();if(!d||!name){alert("أدخل التاريخ واسم المشغل.");return;}
+  const d=date.input.value,sh=shift.input.value,name=op.input.value.trim();if(!d||!name){alert("أدخل التاريخ واسم المشغل.");return;}\n  if(!admin&&(d!==today||sh!==currentShift)){alert("المشغل يسجل ورديته الحالية فقط وفي تاريخ اليوم.");return;}
   if(!admin&&currentProfile?.role==="operator"&&name!==(currentProfile?.displayName||currentProfile?.username||currentUser?.email)){alert("المشغل يسجل ورديته باسمه فقط.");return;}
   try{
    const all=await readCollection("dailyWorkLogs"),dup=all.find(x=>x.formType===formType&&x.date===d&&x.shift===sh&&x.id!==existing?.id);
