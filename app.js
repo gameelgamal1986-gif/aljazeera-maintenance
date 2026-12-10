@@ -564,6 +564,19 @@ async function renderDailyWork(){
   const card=dailyEl("article","","daily-record");card.append(dailyEl("strong",r.formType==="freezer3"?"المجمدة رقم 3":"سجل محطة التبريد"),
    dailyEl("p","التاريخ: "+valueText(r.date)+" | "+(DAILY_SHIFT_OPTIONS.find(x=>x.value===r.shift)?.label||valueText(r.shift))),
    dailyEl("p","المشغل: "+valueText(r.operator)));
+  const details=document.createElement("details");
+  const summary=dailyEl("summary","عرض تفاصيل السجل");summary.style.cursor="pointer";summary.style.fontWeight="700";details.appendChild(summary);
+  const saved=r.values||{};
+  Object.entries(saved).forEach(([key,val])=>{
+   if(Array.isArray(val)){
+    const block=dailyEl("div","","daily-note");block.appendChild(dailyEl("strong",key));
+    val.forEach((row,index)=>block.appendChild(dailyEl("p",(index+1)+". "+Object.entries(row||{}).map(([k,v])=>k+": "+(v||"—")).join(" | "))));
+    details.appendChild(block);
+   }else if(val!==""&&val!==null&&val!==undefined)details.appendChild(dailyEl("p",key+": "+String(val)));
+  });
+  if(r.maintenanceRemark)details.appendChild(dailyEl("p","Maintenance Remark: "+r.maintenanceRemark));
+  if(r.operatorSignature)details.appendChild(dailyEl("p","Operator Signature: "+r.operatorSignature));
+  card.appendChild(details);
   if(dailyAdmin()){const actions=dailyEl("div","","daily-actions");actions.append(button("تعديل",()=>openDailyLogForm(r.formType,r)),button("حذف",async()=>{
    if(!confirm("تأكيد حذف السجل؟"))return;try{await deleteDoc(doc(db,"dailyWorkLogs",r.id));await renderDailyWork();}catch(e){alert("تعذر الحذف: "+e.message);}
   },"danger"));card.append(actions);}content.append(card);
