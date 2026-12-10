@@ -576,7 +576,8 @@ function openDailyLogForm(formType,existing=null){
  content.replaceChildren();const paper=dailyEl("div","","daily-paper");
  paper.appendChild(dailyBrand(isFreezer?"TSMC 108E RECIPROCATING COMPRESSOR":"سجل محطة التبريد"));
  const old=existing||{},values=old.values||old.readings||{},hdr=dailyEl("div","","daily-grid");
- const today=new Date().toLocaleDateString("en-CA"); const currentShift=(new Date().getHours()>=8&&new Date().getHours()<16)?"shift1":(new Date().getHours()>=16)?"shift2":"shift3";\n const date=dailyField("Date — التاريخ",old.date||today,"date","date",!admin);
+ const today=new Date().toLocaleDateString("en-CA"); const currentShift=(new Date().getHours()>=8&&new Date().getHours()<16)?"shift1":(new Date().getHours()>=16)?"shift2":"shift3";
+ const date=dailyField("Date — التاريخ",old.date||today,"date","date",!admin);
  const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||(admin?"shift1":currentShift),"shift",!admin);
  const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!admin);
  hdr.append(date.wrap,shift.wrap,op.wrap);paper.append(hdr);
