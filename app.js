@@ -430,8 +430,19 @@ async function renderTasks() {
   sectionHeading("مهام الصيانة", "Maintenance Tasks");
   const records = await readCollection("maintenanceTasks");
   const legacy = await readCollection("tasks");
-  const all = records.length ? records : legacy;
-  content.appendChild(make("p", "المهام المسجلة: " + all.length));
+  let all = records.length ? records : legacy;
+  if (!all.length) {
+    all = getVisiblePlans(planRecords).flatMap(plan =>
+      getPlanTasks(plan).map((task, index) => ({
+        id: plan.id + "-task-" + index,
+        taskName: task,
+        equipmentName: plan.equipmentName || plan.equipmentId,
+        planName: plan.planName,
+        status: "بند ضمن الخطة - لم يسجل تنفيذه"
+      }))
+    );
+  }
+  content.appendChild(make("p", "المهام المسجلة أو المستخرجة من الخطط: " + all.length));
   renderRecordCards(all, "لا توجد مهام مسجلة في مجموعة المهام حالياً.");
 }
 
