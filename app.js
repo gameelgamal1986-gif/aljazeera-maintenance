@@ -371,21 +371,165 @@ async function loadSection() {
     equipmentRecords = await readCollection("equipment");
     planRecords = await readCollection("maintenancePlans");
 
-    if (currentSection === "equipment") {
-      renderEquipment();
-    } else {
-      renderPlans();
-    }
+    if (currentSection === "equipment") renderEquipment();
+    else if (currentSection === "plans") renderPlans();
+    else if (currentSection === "tasks") await renderTasks();
+    else if (currentSection === "reports") renderReports();
+    else if (currentSection === "users") await renderUsers();
+    else if (currentSection === "audit") await renderAudit();
+    else if (currentSection === "daily") await renderDailyWork();
+    else if (currentSection === "inventory") await renderInventory();
+    else content.replaceChildren(make("p", "القسم غير متاح حالياً."));
 
     showStatus(
       navigator.onLine
         ? "تم تحميل البيانات من قاعدة البيانات"
-        : "تم عرض البيانات المحلية"
+        : "تم عرض البيانات المحلية المتاحة"
     );
-
   } catch (error) {
-    showStatus("تعذر تحميل البيانات: " + error.message);
+    console.error(error);
+    showStatus("تعذر تحميل القسم: " + error.message);
+    content.replaceChildren(make("p", "تعذر عرض البيانات. تحقق من الاتصال والصلاحيات ثم حاول التحديث."));
   }
+}
+
+function sectionHeading(ar, en) {
+  content.replaceChildren();
+  content.appendChild(make("h3", ar + " | " + en, "section-title"));
+}
+
+function valueText(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "object") {
+    try { return JSON.stringify(value); } catch { return "[بيانات]"; }
+  }
+  return String(value);
+}
+
+function renderRecordCards(records, emptyText, preferredFields = []) {
+  if (!records.length) {
+    content.appendChild(make("p", emptyText, "empty"));
+    return;
+  }
+  records.forEach(record => {
+    const card = make("article", "", "item");
+    const title = record.name || record.title || record.taskName ||
+      record.description || record.planName || record.id;
+    card.appendChild(make("h3", valueText(title)));
+    const keys = [...new Set([...preferredFields, ...Object.keys(record)])]
+      .filter(key => key !== "id" && record[key] !== undefined)
+      .slice(0, 12);
+    keys.forEach(key => card.appendChild(
+      make("p", key + ": " + valueText(record[key]))
+    ));
+    content.appendChild(card);
+  });
+}
+
+async function renderTasks() {
+  sectionHeading("مهام الصيانة", "Maintenance Tasks");
+  const records = await readCollection("maintenanceTasks");
+  const legacy = await readCollection("tasks");
+  const all = records.length ? records : legacy;
+  content.appendChild(make("p", "المهام المسجلة: " + all.length));
+  renderRecordCards(all, "لا توجد مهام مسجلة في مجموعة المهام حالياً.");
+}
+
+function renderReports() {
+  sectionHeading("التقارير", "Reports");
+  const plans = getVisiblePlans(planRecords);
+  const equipment = equipmentRecords.filter(item => !isHiddenEquipment(item));
+  const stats = make("div", "", "grid");
+  [
+    ["المعدات الظاهرة", equipment.length],
+    ["خطط الصيانة", plans.length],
+    ["إجمالي المعدات المسجلة", equipmentRecords.length]
+  ].forEach(([label, count]) => {
+    const box = make("div", "", "stat");
+    box.append(make("span", label), make("strong", String(count)));
+    stats.appendChild(box);
+  });
+  content.appendChild(stats);
+  content.appendChild(make("p", "هذه إحصائيات السجلات المتاحة حالياً. ستظهر تقارير الإنجاز والتكاليف بعد ربط سجلات التنفيذ وحركات المخزون المعتمدة."));
+  content.appendChild(button("تحديث التقرير", loadSection));
+}
+
+async function renderUsers() {
+  sectionHeading("المستخدمون", "Users");
+  const records = await readCollection("users");
+  content.appendChild(make("p", "عدد حسابات المستخدمين: " + records.length));
+  renderRecordCards(records, "لا توجد ملفات مستخدمين متاحة للعرض.", ["email", "username", "role", "status"]);
+}
+
+async function renderAudit() {
+  sectionHeading("سجل العمليات", "Audit Log");
+  const records = await readCollection("auditLogs");
+  content.appendChild(make("p", "عدد العمليات المسجلة: " + records.length));
+  renderRecordCards(records, "لا توجد سجلات عمليات في مجموعة auditLogs حالياً.", ["action", "user", "createdAt", "details"]);
+}
+
+async function renderDailyWork() {
+  sectionHeading("العمل اليومي", "DAILY WORK LOG");
+  content.appendChild(make("p", "اختر النموذج المطلوب لتسجيل وردية العمل."));
+  content.appendChild(button("المجمدة رقم 3", () => openDailyLogForm("freezer3")));
+  content.appendChild(button("محطة التبريد والتجميد", () => openDailyLogForm("plant")));
+  const records = await readCollection("dailyWorkLogs");
+  content.appendChild(make("h3", "السجلات السابقة"));
+  renderRecordCards(records, "لا توجد سجلات عمل يومي محفوظة بعد.", ["date", "shift", "operator", "formType", "createdAt"]);
+}
+
+function openDailyLogForm(formType) {
+  content.replaceChildren();
+  const isFreezer = formType === "freezer3";
+  content.appendChild(make("h3", isFreezer ? "سجل المجمدة رقم 3" : "سجل محطة التبريد والتجميد"));
+  const date = field("التاريخ", new Date().toISOString().slice(0,10), "date");
+  const shift = selectField("الوردية", [
+    {value:"shift1",label:"الوردية الأولى"},
+    {value:"shift2",label:"الوردية الثانية"},
+    {value:"shift3",label:"الوردية الثالثة"}
+  ]);
+  const operator = field("اسم المشغل");
+  const readings = document.createElement("textarea");
+  readings.placeholder = isFreezer
+    ? "أدخل قراءات المجمدة رقم 3 حسب نموذج الدفتر..."
+    : "أدخل القراءات: درجات حرارة المخازن 1، 2، 3، 8، 16، 17؛ ضاغط الثلج؛ Plate Freezer؛ الضاغط TSMC 108E؛ الزيت والملاحظات...";
+  readings.style.cssText = "width:100%;min-height:180px;padding:12px;border:1px solid #cbd5e1;border-radius:8px";
+  const remark = field("ملاحظات الصيانة");
+  const signature = field("توقيع المشغل");
+  [date.wrapper, shift.wrapper, operator.wrapper, make("label","القراءات والتفاصيل"), readings, remark.wrapper, signature.wrapper].forEach(el=>content.appendChild(el));
+  content.appendChild(button("حفظ السجل", async () => {
+    if (!date.input.value || !operator.input.value.trim()) {
+      alert("أدخل التاريخ واسم المشغل أولاً."); return;
+    }
+    if (!navigator.onLine) {
+      alert("الحفظ السحابي غير متاح حالياً. لم يتم تأكيد حفظ هذا السجل؛ أعد المحاولة عند توفر الإنترنت.");
+      return;
+    }
+    try {
+      const { addDoc } = await import("firebase/firestore");
+      await addDoc(collection(db, "dailyWorkLogs"), {
+        formType, date: date.input.value, shift: shift.input.value,
+        operator: operator.input.value.trim(), readings: readings.value,
+        maintenanceRemark: remark.input.value, operatorSignature: signature.input.value,
+        createdBy: currentUser.email, createdAt: serverTimestamp()
+      });
+      alert("تم حفظ سجل الوردية.");
+      await renderDailyWork();
+    } catch (error) { alert("تعذر حفظ السجل: " + error.message); }
+  }));
+  content.appendChild(button("رجوع", renderDailyWork, "secondary"));
+}
+
+async function renderInventory() {
+  sectionHeading("مخزن قطع الغيار", "Spare Parts Inventory");
+  const items = await readCollection("inventoryItems");
+  const movements = await readCollection("inventoryMovements");
+  content.appendChild(make("p", "الأصناف: " + items.length + " | حركات المخزون: " + movements.length));
+  content.appendChild(make("p", "هذه شاشة عرض أولية للسجلات الحالية. لن يتم إنشاء أرصدة أو حركات افتراضية أو خصم أي كمية قبل اعتماد نموذج المخزون والتحقق من بيانات الأصناف."));
+  content.appendChild(make("h3", "الأصناف"));
+  renderRecordCards(items, "لا توجد أصناف في مجموعة inventoryItems حالياً.", ["itemName", "partNumber", "quantity", "unitPrice", "reorderLevel"]);
+  content.appendChild(make("h3", "حركات المخزون"));
+  renderRecordCards(movements, "لا توجد حركات في مجموعة inventoryMovements حالياً.", ["type", "partName", "quantity", "equipmentId", "date", "unitPrice", "totalCost"]);
 }
 
 // عرض المعدات
@@ -881,14 +1025,20 @@ async function removePlan(plan) {
 }
 
 // التنقل بين الأقسام
-$("equipmentTab").addEventListener("click", async () => {
-  currentSection = "equipment";
-  await loadSection();
-});
-
-$("plansTab").addEventListener("click", async () => {
-  currentSection = "plans";
-  await loadSection();
+[
+  ["equipmentTab", "equipment"],
+  ["plansTab", "plans"],
+  ["tasksTab", "tasks"],
+  ["reportsTab", "reports"],
+  ["usersTab", "users"],
+  ["auditTab", "audit"]
+].forEach(([id, section]) => {
+  const tab = $(id);
+  if (tab) tab.addEventListener("click", async () => {
+    currentSection = section;
+    await loadSection();
+    window.scrollTo({top: 0, behavior: "smooth"});
+  });
 });
 
 $("refreshBtn").addEventListener("click", loadSection);
