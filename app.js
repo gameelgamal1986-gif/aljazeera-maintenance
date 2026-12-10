@@ -297,7 +297,7 @@ onAuthStateChanged(auth, async user => {
 
     if (
       profile.status !== "active" ||
-      !["admin", "manager", "supervisor", "technician", "management", "storekeeper", "warehouse_manager"].includes(profile.role)
+      !["admin", "manager", "supervisor", "technician", "operator", "management", "storekeeper", "warehouse_manager"].includes(profile.role)
     ) {
       throw new Error("الحساب غير مفعل أو لا يملك صلاحية الدخول");
     }
@@ -487,123 +487,122 @@ async function renderAudit() {
   renderRecordCards(records, "لا توجد سجلات عمليات في مجموعة auditLogs حالياً.", ["action", "user", "createdAt", "details"]);
 }
 
-async function renderDailyWork() {
-  sectionHeading("العمل اليومي", "DAILY WORK LOG");
-  content.appendChild(make("p", "تسجل محطة التبريد والتجميد ثلاث ورديات يومياً. لكل وردية سجل مستقل باسم المشغل والتوقيع والقراءات."));
-  content.appendChild(button("إضافة سجل المجمدة رقم 3", () => openDailyLogForm("freezer3")));
-  content.appendChild(button("إضافة سجل محطة التبريد والتجميد", () => openDailyLogForm("plant")));
-  const records = await readCollection("dailyWorkLogs");
-  content.appendChild(make("h3", "السجلات السابقة"));
-  if(!records.length) content.appendChild(make("p","لا توجد سجلات عمل يومي محفوظة بعد.","empty"));
-  records.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).forEach(record=>{
-    const card=make("article","","item");
-    card.append(make("h3",record.formType==="freezer3"?"المجمدة رقم 3":"محطة التبريد والتجميد"),
-      make("p","التاريخ: "+valueText(record.date)+" | الوردية: "+valueText(record.shift)),
-      make("p","المشغل: "+valueText(record.operator)));
-    const readings=record.readings||{};
-    const preview=Object.entries(readings).filter(([,v])=>v!==""&&v!==null&&v!==undefined).slice(0,5)
-      .map(([k,v])=>k+": "+v).join(" | ");
-    if(preview)card.appendChild(make("p",preview));
-    card.appendChild(make("p","ملاحظات: "+valueText(record.maintenanceRemark)));
-    if(isInventoryAdmin()){
-      card.appendChild(button("تعديل السجل",()=>openDailyLogForm(record.formType,record)));
-      card.appendChild(button("حذف السجل",async()=>{
-        if(!confirm("هل تريد حذف سجل هذه الوردية نهائياً؟"))return;
-        try{await deleteDoc(doc(db,"dailyWorkLogs",record.id));alert("تم حذف السجل.");await renderDailyWork();}
-        catch(e){alert("تعذر حذف السجل: "+e.message);}
-      },"danger"));
-    }
-    content.appendChild(card);
-  });
+const DAILY_SHIFT_OPTIONS=[
+ {value:"shift1",label:"1 — 08:00 إلى 16:00"},{value:"shift2",label:"2 — 16:00 إلى 00:00"},{value:"shift3",label:"3 — 00:00 إلى 08:00"}
+];
+function dailyAdmin(){return isInventoryAdmin()||currentProfile?.role==="admin";}
+function dailyOperator(){return ["operator","technician"].includes(currentProfile?.role);}
+function dailyStyles(){
+ if($("dailyLogStyles"))return;
+ const st=document.createElement("style");st.id="dailyLogStyles";
+ st.textContent=[
+ ".daily-paper{background:#fff;border:1px solid #dbe4ef;border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 5px 18px #20334b0b;color:#20334b}",
+ ".daily-brand{text-align:center;border-bottom:2px solid #d9e3ee;padding:4px 4px 12px;margin-bottom:12px}.daily-brand strong{display:block;font-size:15px}.daily-brand span{display:block;color:#64748b;font-size:12px;margin-top:4px}.daily-brand h3{margin:9px 0;color:#183653}",
+ ".daily-title{background:#eaf1f8;color:#183653;border-right:4px solid #2b6483;padding:10px;border-radius:8px;margin:16px 0 8px;font-weight:800}",
+ ".daily-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.daily-field label{display:block;font-size:12px;font-weight:700;color:#53657a;margin:4px 0}.daily-field input,.daily-field textarea{width:100%;min-width:0;padding:10px;border:1px solid #ccd8e5;border-radius:8px;background:#fbfdff;color:#1e293b;font-size:14px;margin:0}.daily-field textarea{min-height:110px}",
+ ".daily-table-wrap{overflow-x:auto;border:1px solid #dce5ef;border-radius:10px;margin:8px 0 14px}.daily-table{border-collapse:collapse;width:100%;min-width:760px;font-size:12px;text-align:center}.daily-table th{background:#edf3f8;color:#27435e}.daily-table th,.daily-table td{border:1px solid #dce5ef;padding:6px}.daily-table input{width:100%;min-width:62px;border:1px solid #d5dfeb;border-radius:6px;padding:8px;text-align:center}",
+ ".daily-record{border:1px solid #dce5ef;border-radius:12px;padding:12px;margin:10px 0;background:#fff}.daily-actions{display:flex;gap:8px;flex-wrap:wrap}.daily-actions button{flex:1;min-width:110px}.daily-note{font-size:12px;color:#64748b;line-height:1.7}@media(max-width:480px){.daily-grid{grid-template-columns:1fr}.daily-paper{padding:10px}}"
+ ].join("");document.head.appendChild(st);
+}
+function dailyEl(tag,text,cls){return make(tag,text||"",cls||"");}
+function dailyBrand(title){
+ const d=dailyEl("div","","daily-brand");
+ d.append(dailyEl("strong","AL-JAZIRA MARINE RESOURSE CO. LTD."),dailyEl("span","KILO 4 - HODEIDAH - R.Y"),
+ dailyEl("span","MAINT DEPT. 2"),dailyEl("h3",title),dailyEl("span","DAILY LOG BOOK"));return d;
+}
+function dailyField(label,value,key,type="text",disabled=false){
+ const w=dailyEl("div","","daily-field"),l=dailyEl("label",label),i=document.createElement(type==="textarea"?"textarea":"input");
+ if(type!=="textarea")i.type=type;i.value=value??"";i.disabled=disabled;i.dataset.dailyKey=key;w.append(l,i);return {wrap:w,input:i};
+}
+function dailySelect(label,options,value,key){
+ const w=dailyEl("div","","daily-field"),l=dailyEl("label",label),i=document.createElement("select");
+ options.forEach(x=>{const o=document.createElement("option");o.value=x.value;o.textContent=x.label;i.append(o);});
+ i.value=value;i.dataset.dailyKey=key;w.append(l,i);return {wrap:w,input:i};
+}
+function dailyGridTable(title,cols,group,values){
+ const sec=dailyEl("section");sec.appendChild(dailyEl("div",title,"daily-title"));
+ const wrap=dailyEl("div","","daily-table-wrap"),table=dailyEl("table","","daily-table"),head=dailyEl("tr");
+ cols.forEach(c=>head.appendChild(dailyEl("th",c.label)));
+ const thead=dailyEl("thead");thead.appendChild(head);const tr=dailyEl("tr");
+ cols.forEach(c=>{const td=dailyEl("td"),i=document.createElement("input");i.type=c.type||"text";i.value=values[group+"."+c.key]||"";i.dataset.dailyKey=group+"."+c.key;td.append(i);tr.append(td);});
+ const tbody=dailyEl("tbody");tbody.append(tr);table.append(thead,tbody);wrap.append(table);sec.append(wrap);return sec;
+}
+function dailyRead(root){const out={};root.querySelectorAll("[data-daily-key]").forEach(i=>out[i.dataset.dailyKey]=i.value.trim());return out;}
+async function renderDailyWork(){
+ dailyStyles();sectionHeading("العمل اليومي","DAILY LOG BOOK");content.classList.add("daily-shell");
+ const intro=dailyEl("div","","daily-paper");intro.append(dailyBrand("DAILY LOG BOOK"),dailyEl("p","سجل مستقل لكل نموذج ولكل وردية، مع منع تكرار الوردية في التاريخ نفسه.","daily-note"));content.append(intro);
+ const grid=dailyEl("div","","daily-grid");
+ const f=dailyEl("div","","daily-paper");f.append(dailyEl("h3","المجمدة رقم 3","section-title"),dailyEl("p","TSMC 108E RECIPROCATING COMPRESSOR","daily-note"),button("فتح سجل المجمدة رقم 3",()=>openDailyLogForm("freezer3")));
+ const p=dailyEl("div","","daily-paper");p.append(dailyEl("h3","سجل محطة التبريد","section-title"),dailyEl("p","COLD STORE • PLATE FREEZER • FLAKE ICE MAKER","daily-note"),button("فتح سجل محطة التبريد",()=>openDailyLogForm("plant")));
+ grid.append(f,p);content.append(grid);
+ const records=(await readCollection("dailyWorkLogs")).sort((x,y)=>String(y.date||"").localeCompare(String(x.date||"")));
+ content.appendChild(dailyEl("h3","السجلات السابقة","daily-title"));
+ if(!records.length)content.appendChild(dailyEl("p","لا توجد سجلات محفوظة بعد.","empty"));
+ records.forEach(r=>{
+  const card=dailyEl("article","","daily-record");card.append(dailyEl("strong",r.formType==="freezer3"?"المجمدة رقم 3":"سجل محطة التبريد"),
+   dailyEl("p","التاريخ: "+valueText(r.date)+" | "+(DAILY_SHIFT_OPTIONS.find(x=>x.value===r.shift)?.label||valueText(r.shift))),
+   dailyEl("p","المشغل: "+valueText(r.operator)));
+  if(dailyAdmin()){const actions=dailyEl("div","","daily-actions");actions.append(button("تعديل",()=>openDailyLogForm(r.formType,r)),button("حذف",async()=>{
+   if(!confirm("تأكيد حذف السجل؟"))return;try{await deleteDoc(doc(db,"dailyWorkLogs",r.id));await renderDailyWork();}catch(e){alert("تعذر الحذف: "+e.message);}
+  },"danger"));card.append(actions);}content.append(card);
+ });
+}
+function openDailyLogForm(formType,existing=null){
+ dailyStyles();const admin=dailyAdmin(),isFreezer=formType==="freezer3";
+ if(!admin&&!dailyOperator()){alert("صلاحيتك عرض فقط.");return;}
+ if(existing&&!admin){alert("المشغل لا يستطيع تعديل السجلات.");return;}
+ content.replaceChildren();const paper=dailyEl("div","","daily-paper");
+ paper.appendChild(dailyBrand(isFreezer?"TSMC 108E RECIPROCATING COMPRESSOR":"سجل محطة التبريد"));
+ const old=existing||{},values=old.values||{},hdr=dailyEl("div","","daily-grid");
+ const date=dailyField("Date — التاريخ",old.date||new Date().toLocaleDateString("en-CA"),"date","date",!!existing);
+ const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||"shift1","shift");
+ const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!!existing&&!admin);
+ hdr.append(date.wrap,shift.wrap,op.wrap);paper.append(hdr);
+ const group=(title,fields)=>{
+  paper.appendChild(dailyEl("div",title,"daily-title"));const g=dailyEl("div","","daily-grid");
+  fields.forEach(([key,label])=>g.appendChild(dailyField(label,values[key]||"",key).wrap));paper.append(g);
+ };
+ if(isFreezer){
+  group("SUCTION", [["suctionTemp","Temp"],["suctionPress","Press"]]);
+  group("DISCHARGE", [["dischargeTemp","Temp"],["dischargePress","Press"]]);
+  group("OIL", [["oilPress","Press"],["oilTemp","Temp"],["oilLevel","Level"]]);
+  group("Intermediate cooler", [["inletTemp","Inlet Temp"],["outletTemp","Outlet Temp"],["intercoolerPressure","Pressure"]]);
+  group("Operating Readings", [["capacity","Capacity %"],["current","Current (A)"],["runningHours","Running Hours"],["freezingRoomTemp","Freezing room Temperature"]]);
+ }else{
+  paper.appendChild(dailyGridTable("1. Cold Store Temp",[
+   {key:"time",label:"Time",type:"time"},{key:"room1",label:"1"},{key:"room2",label:"2"},
+   {key:"room3_1",label:"3-1"},{key:"room3_2",label:"3-2"},{key:"room8_1",label:"8-1"},{key:"room8_2",label:"8-2"},
+   {key:"room16_1",label:"16-1"},{key:"room16_2",label:"16-2"},{key:"room17_1",label:"17-1"},{key:"room17_2",label:"17-2"}],"cold",values));
+  paper.appendChild(dailyGridTable("2. Plate Freezer",[
+   {key:"u1s",label:"Unit 1 Suct. Press"},{key:"u1d",label:"Unit 1 Disch. Press"},{key:"u1o",label:"Unit 1 Oil level"},
+   {key:"u2s",label:"Unit 2 Suct. Press"},{key:"u2d",label:"Unit 2 Disch. Press"},{key:"u2o",label:"Unit 2 Oil level"},
+   {key:"roomTemp1",label:"Room Temp"},{key:"suctPress",label:"Suct. Press"},{key:"imPress",label:"I.M. Press"},
+   {key:"oilPress",label:"Oil Press"},{key:"dischPress",label:"Disch. Press"},{key:"motorAmp",label:"Motor Amp."},
+   {key:"capacity",label:"Cap.%"},{key:"oilLevel",label:"Oil level"},{key:"roomTemp2",label:"Room Temp"}],"plate",values));
+  paper.appendChild(dailyGridTable("3. Flake Ice Maker",[
+   {key:"time",label:"Time",type:"time"},{key:"suctPress",label:"Suct. Press"},{key:"dischPress",label:"Disch Press"},
+   {key:"oilPress",label:"Oil Press"},{key:"oilLevel",label:"Oil Level"},{key:"motorAmp",label:"Motor Amp."},{key:"capacity",label:"Cap.%"}],"flake",values));
+  paper.appendChild(dailyGridTable("4. Oil Added",[
+   {key:"machineCode",label:"Machine Code"},{key:"oilType",label:"Oil Type"},{key:"oilQuantity",label:"Oil Quantity"}],"oil",values));
+  const remark=dailyField("5. Maintenance Remark — ملاحظات الصيانة",old.maintenanceRemark||"","remark","textarea");paper.append(remark.wrap);
+ }
+ const sig=dailyField("Operator Signature — توقيع المشغل",old.operatorSignature||"","signature");paper.append(sig.wrap);
+ const actions=dailyEl("div","","daily-actions");
+ actions.append(button(existing?"حفظ التعديلات":"حفظ سجل الوردية",async()=>{
+  const d=date.input.value,sh=shift.input.value,name=op.input.value.trim();if(!d||!name){alert("أدخل التاريخ واسم المشغل.");return;}
+  if(!admin&&currentProfile?.role==="operator"&&name!==(currentProfile?.displayName||currentProfile?.username||currentUser?.email)){alert("المشغل يسجل ورديته باسمه فقط.");return;}
+  try{
+   const all=await readCollection("dailyWorkLogs"),dup=all.find(x=>x.formType===formType&&x.date===d&&x.shift===sh&&x.id!==existing?.id);
+   if(dup){alert("هذه الوردية مسجلة مسبقاً لهذا النموذج في هذا التاريخ.");return;}
+   const vals=dailyRead(paper),payload={formType,date:d,shift:sh,operator:name,values:vals,maintenanceRemark:vals.remark||"",operatorSignature:vals.signature||"",updatedBy:currentUser.email,updatedAt:serverTimestamp()};
+   if(existing)await updateDoc(doc(db,"dailyWorkLogs",existing.id),payload);
+   else await runTransaction(db,async tx=>{const id="DAILY-"+formType+"-"+d+"-"+sh,ref=doc(db,"dailyWorkLogs",id),snap=await tx.get(ref);if(snap.exists())throw Error("هذه الوردية مسجلة مسبقاً.");tx.set(ref,{...payload,createdBy:currentUser.email,createdAt:serverTimestamp()});});
+   alert("تم حفظ سجل الوردية.");await renderDailyWork();
+  }catch(e){alert("تعذر الحفظ: "+e.message);}
+ }));
+ actions.append(button("رجوع",renderDailyWork,"secondary"));paper.append(actions);content.append(paper);
 }
 
-function openDailyLogForm(formType, existing = null) {
-  const isFreezer = formType === "freezer3";
-  const old = existing || {};
-  const oldReadings = old.readings || {};
-  content.replaceChildren(make("h3", isFreezer ? "سجل المجمدة رقم 3" : "سجل محطة التبريد والتجميد"));
-  const date = field("التاريخ", old.date || new Date().toLocaleDateString("en-CA"), "date");
-  const shift = selectField("الوردية", [
-    {value:"shift1",label:"الوردية الأولى"},
-    {value:"shift2",label:"الوردية الثانية"},
-    {value:"shift3",label:"الوردية الثالثة"}
-  ], old.shift || "shift1");
-  const operator = field("اسم المشغل",old.operator||"");
-  const readingFields = [];
-  const addGroup = (title, fields) => {
-    content.appendChild(make("h3",title));
-    fields.forEach(([key,label,type="text"])=>{
-      const f=field(label,oldReadings[key]??"",type);
-      readingFields.push([key,f.input]);
-      content.appendChild(f.wrapper);
-    });
-  };
-  content.append(date.wrapper,shift.wrapper,operator.wrapper);
-
-  if(isFreezer){
-    addGroup("ضاغط SABROE TSMC 108E - القراءات",[
-      ["suctionTemp","حرارة السحب"],["suctionPress","ضغط السحب"],
-      ["dischargeTemp","حرارة الطرد"],["dischargePress","ضغط الطرد"],
-      ["oilPress","ضغط الزيت"],["oilTemp","حرارة الزيت"],["oilLevel","مستوى الزيت"],
-      ["intercoolerInletTemp","حرارة دخول المبرد الوسيط"],["intercoolerOutletTemp","حرارة خروج المبرد الوسيط"],
-      ["intercoolerPress","ضغط المبرد الوسيط"],["capacity","نسبة الحمل %"],["current","التيار A"],
-      ["runningHours","ساعات التشغيل"],["roomTemp","درجة حرارة غرفة التجميد"]
-    ]);
-  } else {
-    addGroup("درجات حرارة المخازن الباردة",[
-      ["coldStore1","مخزن 1 °C"],["coldStore2","مخزن 2 °C"],["coldStore3","مخزن 3 °C"],
-      ["coldStore8","مخزن 8 °C"],["coldStore16","مخزن 16 °C"],["coldStore17","مخزن 17 °C"],
-      ["coldStoreTime","وقت قراءة المخازن","time"]
-    ]);
-    addGroup("آلة الثلج القشري - Flake Ice Maker",[
-      ["flakeTime","وقت القراءة","time"],["flakeSuctionPress","ضغط السحب"],["flakeDischargePress","ضغط الطرد"],
-      ["flakeOilPress","ضغط الزيت"],["flakeOilLevel","مستوى الزيت"],["flakeMotorAmp","تيار المحرك A"],
-      ["flakeCapacity","الحمل %"]
-    ]);
-    addGroup("المجمد اللوحي - Plate Freezer",[
-      ["plateOperator","اسم المشغل"],["plateUnit1RoomTemp","حرارة غرفة الوحدة 1"],
-      ["plateUnit1SuctionPress","ضغط سحب الوحدة 1"],["plateUnit1LWTemp","حرارة L.W للوحدة 1"],
-      ["plateUnit1OilPress","ضغط زيت الوحدة 1"],["plateUnit1WaterTemp","حرارة ماء الدخول للوحدة 1"],
-      ["plateUnit2RoomTemp","حرارة غرفة الوحدة 2"],["plateUnit2SuctionPress","ضغط سحب الوحدة 2"],
-      ["plateUnit2LWTemp","حرارة L.W للوحدة 2"],["plateUnit2OilPress","ضغط زيت الوحدة 2"],
-      ["plateUnit2WaterTemp","حرارة ماء الدخول للوحدة 2"],["plateRoomTemp","حرارة غرفة المجمد اللوحي"]
-    ]);
-    addGroup("الزيت المضاف والصيانة",[
-      ["oilMachineCode","رمز المعدة"],["oilType","نوع الزيت"],["oilQuantity","كمية الزيت"],
-      ["maintenanceRemark","ملاحظات الصيانة"]
-    ]);
-    addGroup("ضاغط TSMC 108E - محطة التبريد والتجميد",[
-      ["plantSuctionTemp","حرارة السحب"],["plantSuctionPress","ضغط السحب"],
-      ["plantDischargeTemp","حرارة الطرد"],["plantDischargePress","ضغط الطرد"],
-      ["plantOilPress","ضغط الزيت"],["plantOilTemp","حرارة الزيت"],["plantOilLevel","مستوى الزيت"],
-      ["plantIntercoolerInlet","حرارة دخول المبرد الوسيط"],["plantIntercoolerOutlet","حرارة خروج المبرد الوسيط"],
-      ["plantIntercoolerPress","ضغط المبرد الوسيط"],["plantCapacity","الحمل %"],["plantCurrent","التيار A"],
-      ["plantRunningHours","ساعات التشغيل"],["plantRoomTemp","حرارة غرفة التجميد"]
-    ]);
-  }
-  const remark = field("ملاحظات إضافية",old.maintenanceRemark||"");
-  const signature = field("توقيع المشغل",old.operatorSignature||"");
-  content.append(remark.wrapper,signature.wrapper);
-  content.appendChild(button(existing?"حفظ التعديلات":"حفظ سجل الوردية", async () => {
-    if (!date.input.value || !operator.input.value.trim()) {
-      alert("أدخل التاريخ واسم المشغل أولاً."); return;
-    }
-    const readings=Object.fromEntries(readingFields.map(([key,input])=>[key,input.value.trim()]));
-    const payload={
-      formType,date:date.input.value,shift:shift.input.value,
-      operator:operator.input.value.trim(),readings,
-      maintenanceRemark:remark.input.value.trim(),operatorSignature:signature.input.value.trim(),
-      updatedBy:currentUser.email,updatedAt:serverTimestamp()
-    };
-    try {
-      if(existing) await updateDoc(doc(db,"dailyWorkLogs",existing.id),payload);
-      else await addDoc(collection(db,"dailyWorkLogs"),{...payload,createdBy:currentUser.email,createdAt:serverTimestamp()});
-      alert("تم حفظ سجل الوردية.");
-      await renderDailyWork();
-    } catch (error) { alert("تعذر حفظ السجل: " + error.message); }
-  }));
-  content.appendChild(button("رجوع", renderDailyWork, "secondary"));
-}
 function isInventoryAdmin() {
   const p = currentProfile || {};
   return p.role === "admin" || p.isDelegatedAdmin === true ||
