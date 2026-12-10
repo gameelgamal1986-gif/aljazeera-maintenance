@@ -61,6 +61,7 @@ let currentSection = "equipment";
 let equipmentRecords = [];
 let planRecords = [];
 let currentUser = null;
+let currentProfile = null;
 let editingPlan = null;
 
 // سجلات المجمدة رقم 1 A وB المخفية مؤقتاً
@@ -266,6 +267,7 @@ onAuthStateChanged(auth, async user => {
   currentUser = user;
 
   if (!user) {
+    currentProfile = null;
     showLogin();
     showStatus("يرجى تسجيل الدخول");
     return;
@@ -288,13 +290,37 @@ onAuthStateChanged(auth, async user => {
     }
 
     const profile = profileSnap.data();
+    currentProfile = profile;
+
+    const allowedRoles = [
+      "admin",
+      "delegated_admin",
+      "manager",
+      "supervisor",
+      "technician",
+      "management"
+    ];
 
     if (
       profile.status !== "active" ||
-      !["admin", "manager", "supervisor"].includes(profile.role)
+      !allowedRoles.includes(profile.role)
     ) {
       throw new Error("الحساب غير مفعل أو لا يملك صلاحية الدخول");
     }
+
+    const roleNames = {
+      admin: "مدير النظام",
+      delegated_admin: "مدير مفوض",
+      manager: "مدير",
+      supervisor: "مشرف الصيانة",
+      technician: "فني صيانة",
+      management: "الإدارة"
+    };
+
+    $("welcome").textContent =
+      "مرحباً " + (profile.username || user.email || "");
+    $("userRole").textContent =
+      "الصلاحية: " + (roleNames[profile.role] || profile.role);
 
     showDashboard();
     updateConnection();
@@ -303,6 +329,7 @@ onAuthStateChanged(auth, async user => {
     await loadSection();
 
   } catch (error) {
+    currentProfile = null;
     showStatus("فشل التحقق: " + error.message);
     await signOut(auth);
   }
@@ -549,9 +576,11 @@ function renderPlans() {
       button("تعديل الخطة", () => openPlanForm(plan))
     );
 
-    card.appendChild(
-      button("حذف الخطة", () => removePlan(plan), "secondary")
-    );
+    if (canDeleteRecords()) {
+      card.appendChild(
+        button("حذف الخطة", () => removePlan(plan), "danger")
+      );
+    }
 
     content.appendChild(card);
   });
@@ -844,8 +873,20 @@ async function savePlan(data) {
   }
 }
 
+// الحذف محصور بمدير النظام والمدير المفوض
+function canDeleteRecords() {
+  return ["admin", "delegated_admin"].includes(
+    currentProfile?.role
+  );
+}
+
 // حذف الخطة
 async function removePlan(plan) {
+  if (!canDeleteRecords()) {
+    alert("ليس لديك صلاحية حذف السجلات.");
+    return;
+  }
+
   const approved = confirm(
     "هل أنت متأكد من حذف خطة الصيانة؟ سيتم حذف مستند بنودها المرتبط أيضاً."
   );
