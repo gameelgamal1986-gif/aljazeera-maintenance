@@ -532,8 +532,8 @@ async function renderDailyWork(){
  dailyStyles();sectionHeading("العمل اليومي","DAILY LOG BOOK");content.classList.add("daily-shell");
  const intro=dailyEl("div","","daily-paper");intro.append(dailyBrand("DAILY LOG BOOK"),dailyEl("p","سجل مستقل لكل نموذج ولكل وردية، مع منع تكرار الوردية في التاريخ نفسه.","daily-note"));content.append(intro);
  const grid=dailyEl("div","","daily-grid");
- const f=dailyEl("div","","daily-paper");f.append(dailyEl("h3","المجمدة رقم 3","section-title"),dailyEl("p","TSMC 108E RECIPROCATING COMPRESSOR","daily-note"),button("فتح سجل المجمدة رقم 3",()=>openDailyLogForm("freezer3")));
- const p=dailyEl("div","","daily-paper");p.append(dailyEl("h3","سجل محطة التبريد","section-title"),dailyEl("p","COLD STORE • PLATE FREEZER • FLAKE ICE MAKER","daily-note"),button("فتح سجل محطة التبريد",()=>openDailyLogForm("plant")));
+ const f=dailyEl("div","","daily-paper");f.append(dailyEl("h3","المجمدة رقم 3","section-title"),dailyEl("p","TSMC 108E RECIPROCATING COMPRESSOR","daily-note")); if(dailyAdmin()||dailyOperator()) f.appendChild(button("فتح سجل المجمدة رقم 3",()=>openDailyLogForm("freezer3")));
+ const p=dailyEl("div","","daily-paper");p.append(dailyEl("h3","سجل محطة التبريد","section-title"),dailyEl("p","COLD STORE • PLATE FREEZER • FLAKE ICE MAKER","daily-note")); if(dailyAdmin()||dailyOperator()) p.appendChild(button("فتح سجل محطة التبريد",()=>openDailyLogForm("plant")));
  grid.append(f,p);content.append(grid);
  const records=(await readCollection("dailyWorkLogs")).sort((x,y)=>String(y.date||"").localeCompare(String(x.date||"")));
  content.appendChild(dailyEl("h3","السجلات السابقة","daily-title"));
