@@ -756,7 +756,9 @@ function openStockReceiptForm(items) {
         const [snap,reorderSnap]=await Promise.all([tx.get(itemRef),tx.get(reorderRef)]);
         if(!snap.exists()) throw new Error("الصنف غير موجود.");
         const data=snap.data(), old=numberValue(data.quantity??data.currentStock);
-        tx.update(itemRef,{quantity:old+amount,unitPrice:unit,updatedAt:serverTimestamp()});
+        const oldPrice=numberValue(data.unitPrice);
+        const averagePrice=(old*oldPrice+amount*unit)/(old+amount);
+        tx.update(itemRef,{quantity:old+amount,unitPrice:averagePrice,updatedAt:serverTimestamp()});
         tx.set(moveRef,{type:"receipt",itemId:itemRef.id,partName:inventoryItemName({id:itemRef.id,...data}),partNumber:data.partNumber||"",quantity:amount,unitPrice:unit,totalCost:amount*unit,currency:data.currency||"USD",reference:refNo.input.value.trim(),note:note.input.value.trim(),date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),createdBy:currentUser.email});
         if(reorderSnap.exists() && ["pending_review","pending","approved"].includes(reorderSnap.data().status))
           tx.update(reorderRef,{status:"received",receivedAt:serverTimestamp(),receivedBy:currentUser.email});
@@ -841,33 +843,42 @@ async function renderEquipmentCostReport() {
   sectionHeading("تكلفة قطع الغيار لكل معدة","Equipment Spare Parts Cost");
   const movements=await readCollection("inventoryMovements");
   const issues=movements.filter(m=>m.type==="issue");
+  const now=new Date(), monthKey=now.toLocaleDateString("en-CA").slice(0,7), yearKey=String(now.getFullYear());
+  const sumByCurrency=list=>{
+    const totals={};
+    list.forEach(m=>{const c=m.currency||"غير محددة";totals[c]=(totals[c]||0)+numberValue(m.totalCost);});
+    return totals;
+  };
+  const allTotals=sumByCurrency(issues);
+  const monthTotals=sumByCurrency(issues.filter(m=>String(m.date||"").startsWith(monthKey)));
+  const yearTotals=sumByCurrency(issues.filter(m=>String(m.date||"").startsWith(yearKey)));
+  const showTotals=(label,totals)=>{
+    const p=make("p",label+": "+(Object.keys(totals).length?Object.entries(totals).map(([c,v])=>v.toFixed(2)+" "+c).join(" | "):"0"));
+    content.appendChild(p);
+  };
+  showTotals("إجمالي تكلفة الصرف",allTotals);
+  showTotals("تكلفة الشهر الحالي "+monthKey,monthTotals);
+  showTotals("تكلفة السنة الحالية "+yearKey,yearTotals);
+  content.appendChild(make("p","عدد عمليات الصرف المعتمدة: "+issues.length));
+  if(!issues.length){content.appendChild(make("p","لا توجد عمليات صرف معتمدة بعد.","empty"));return;}
   const totals=new Map();
   issues.forEach(m=>{
-    const key=m.equipmentId||"غير محددة";
-    const row=totals.get(key)||{name:m.equipmentName||key,cost:0,count:0,qty:0};
+    const equipmentId=m.equipmentId||"غير محددة",currency=m.currency||"غير محددة";
+    const key=equipmentId+"|"+currency;
+    const row=totals.get(key)||{name:m.equipmentName||equipmentId,currency,cost:0,count:0,qty:0};
     row.cost+=numberValue(m.totalCost);row.count++;row.qty+=numberValue(m.quantity);totals.set(key,row);
   });
-  const rows=[...totals.entries()].sort((a,b)=>b[1].cost-a[1].cost);
-  const all=issues.reduce((sum,m)=>sum+numberValue(m.totalCost),0);
-  const now=new Date(), monthKey=now.toISOString().slice(0,7), yearKey=String(now.getFullYear());
-  const monthly=issues.filter(m=>String(m.date||"").startsWith(monthKey));
-  const yearly=issues.filter(m=>String(m.date||"").startsWith(yearKey));
-  const sumCost=list=>list.reduce((sum,m)=>sum+numberValue(m.totalCost),0);
-  content.appendChild(make("p","إجمالي تكلفة الصرف المسجل: "+all.toFixed(2)));
-  content.appendChild(make("p","تكلفة الشهر الحالي ("+monthKey+"): "+sumCost(monthly).toFixed(2)));
-  content.appendChild(make("p","تكلفة السنة الحالية ("+yearKey+"): "+sumCost(yearly).toFixed(2)));
-  content.appendChild(make("p","عدد عمليات الصرف المعتمدة: "+issues.length));
-  if(!rows.length){content.appendChild(make("p","لا توجد عمليات صرف معتمدة بعد.","empty"));return;}
-  rows.forEach(([id,row])=>{
+  [...totals.entries()].sort((a,b)=>b[1].cost-a[1].cost).forEach(([key,row])=>{
     const card=make("article","","item");
-    card.append(make("h3",row.name),make("p","رقم المعدة: "+id),make("p","إجمالي التكلفة: "+row.cost.toFixed(2)),make("p","الكمية المصروفة: "+row.qty+" | عدد العمليات: "+row.count));
+    card.append(make("h3",row.name),make("p","رقم المعدة: "+key.split("|")[0]),
+      make("p","إجمالي التكلفة: "+row.cost.toFixed(2)+" "+row.currency),
+      make("p","الكمية المصروفة: "+row.qty+" | عدد العمليات: "+row.count));
     content.appendChild(card);
   });
   content.appendChild(make("h3","تفاصيل الصرف"));
-  renderRecordCards(issues,"لا توجد تفاصيل.",["partName","partNumber","quantity","unitPrice","totalCost","equipmentName","technician","date"]);
+  renderRecordCards(issues,"لا توجد تفاصيل.",["partName","partNumber","quantity","unitPrice","totalCost","currency","equipmentName","technician","date"]);
   content.appendChild(button("رجوع للمخزن",renderInventory,"secondary"));
 }
-
 // عرض المعدات
 function renderEquipment() {
   content.replaceChildren();
