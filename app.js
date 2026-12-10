@@ -490,7 +490,7 @@ async function renderAudit() {
 const DAILY_SHIFT_OPTIONS=[
  {value:"shift1",label:"1 — 08:00 إلى 16:00"},{value:"shift2",label:"2 — 16:00 إلى 00:00"},{value:"shift3",label:"3 — 00:00 إلى 08:00"}
 ];
-function dailyAdmin(){return isInventoryAdmin()||currentProfile?.role==="admin";}
+function dailyAdmin(){const p=currentProfile||{};return p.role==="admin"||p.isDelegatedAdmin===true||p.delegatedAdmin===true||p.permissions?.allAdmin===true;}
 function dailyOperator(){return currentProfile?.role==="operator";}
 function dailyStyles(){
  if($("dailyLogStyles"))return;
