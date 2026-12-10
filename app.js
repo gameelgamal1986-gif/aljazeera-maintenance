@@ -491,7 +491,7 @@ const DAILY_SHIFT_OPTIONS=[
  {value:"shift1",label:"1 — 08:00 إلى 16:00"},{value:"shift2",label:"2 — 16:00 إلى 00:00"},{value:"shift3",label:"3 — 00:00 إلى 08:00"}
 ];
 function dailyAdmin(){return isInventoryAdmin()||currentProfile?.role==="admin";}
-function dailyOperator(){return ["operator","technician"].includes(currentProfile?.role);}
+function dailyOperator(){return currentProfile?.role==="operator";}
 function dailyStyles(){
  if($("dailyLogStyles"))return;
  const st=document.createElement("style");st.id="dailyLogStyles";
@@ -554,7 +554,7 @@ function openDailyLogForm(formType,existing=null){
  content.replaceChildren();const paper=dailyEl("div","","daily-paper");
  paper.appendChild(dailyBrand(isFreezer?"TSMC 108E RECIPROCATING COMPRESSOR":"سجل محطة التبريد"));
  const old=existing||{},values=old.values||{},hdr=dailyEl("div","","daily-grid");
- const date=dailyField("Date — التاريخ",old.date||new Date().toLocaleDateString("en-CA"),"date","date",!!existing);
+ const date=dailyField("Date — التاريخ",old.date||new Date().toLocaleDateString("en-CA"),"date","date",!!existing&&!admin);
  const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||"shift1","shift");
  const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!!existing&&!admin);
  hdr.append(date.wrap,shift.wrap,op.wrap);paper.append(hdr);
