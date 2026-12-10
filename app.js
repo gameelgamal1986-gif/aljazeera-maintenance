@@ -556,17 +556,20 @@ function inventoryItemName(item) {
 
 async function renderInventory() {
   sectionHeading("مخزن قطع الغيار", "Spare Parts Inventory");
-  const [items, movements, requests] = await Promise.all([
+  const [items, movements, requests, issueRequests] = await Promise.all([
     readCollection("inventoryItems"),
     readCollection("inventoryMovements"),
-    readCollection("purchaseRequests")
+    readCollection("purchaseRequests"),
+    readCollection("stockIssueRequests")
   ]);
   const pending = requests.filter(r => ["pending_review", "pending"].includes(r.status));
+  const pendingIssues = issueRequests.filter(r => r.status === "pending_approval");
   const totalValue = items.reduce((sum, item) =>
     sum + numberValue(item.quantity ?? item.currentStock) * numberValue(item.unitPrice), 0);
   const stats = make("div", "", "grid");
   [["عدد الأصناف", items.length], ["حركات المخزون", movements.length],
-   ["طلبات شراء معلقة", pending.length], ["قيمة المخزون", totalValue.toFixed(2)]]
+   ["طلبات شراء معلقة", pending.length], ["طلبات صرف تنتظر الاعتماد", pendingIssues.length],
+   ["قيمة المخزون", totalValue.toFixed(2)]]
     .forEach(([label, value]) => {
       const box = make("div", "", "stat");
       box.append(make("span", label), make("strong", String(value)));
@@ -599,7 +602,21 @@ async function renderInventory() {
     content.appendChild(card);
   });
 
-  content.appendChild(make("h3", "طلبات الشراء"));
+  content.appendChild(make("h3", "طلبات الصرف"));
+  if (!issueRequests.length) content.appendChild(make("p", "لا توجد طلبات صرف.", "empty"));
+  issueRequests.forEach(req => {
+    const card=make("article","","item");
+    card.append(make("h3",req.partName||req.itemId||"طلب صرف"),
+      make("p","المعدة: "+valueText(req.equipmentName)),
+      make("p","الكمية: "+valueText(req.requestedQuantity)+" | الفني: "+valueText(req.technician)),
+      make("p","سبب الصرف: "+valueText(req.reason)),
+      make("p","الحالة: "+valueText(req.status)));
+    if(req.status==="pending_approval" && isStoreApprover())
+      card.appendChild(button("اعتماد الصرف وخصم الرصيد",()=>approveStockIssue(req),"danger"));
+    content.appendChild(card);
+  });
+
+  content.appendChild(make("h3", "طلبات الشراء")); 
   if (!requests.length) content.appendChild(make("p", "لا توجد طلبات شراء.", "empty"));
   requests.forEach(req => {
     const card = make("article", "", "item");
@@ -664,10 +681,14 @@ function openStockReceiptForm(items) {
     const itemRef=doc(db,"inventoryItems",item.input.value), moveRef=doc(collection(db,"inventoryMovements"));
     try{
       await runTransaction(db,async tx=>{
-        const snap=await tx.get(itemRef); if(!snap.exists()) throw new Error("الصنف غير موجود.");
+        const reorderRef=doc(db,"purchaseRequests","REORDER-"+itemRef.id);
+        const [snap,reorderSnap]=await Promise.all([tx.get(itemRef),tx.get(reorderRef)]);
+        if(!snap.exists()) throw new Error("الصنف غير موجود.");
         const data=snap.data(), old=numberValue(data.quantity??data.currentStock);
         tx.update(itemRef,{quantity:old+amount,unitPrice:unit,updatedAt:serverTimestamp()});
         tx.set(moveRef,{type:"receipt",itemId:itemRef.id,partName:inventoryItemName({id:itemRef.id,...data}),partNumber:data.partNumber||"",quantity:amount,unitPrice:unit,totalCost:amount*unit,currency:data.currency||"USD",reference:refNo.input.value.trim(),note:note.input.value.trim(),date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),createdBy:currentUser.email});
+        if(reorderSnap.exists() && ["pending_review","pending","approved"].includes(reorderSnap.data().status))
+          tx.update(reorderRef,{status:"received",receivedAt:serverTimestamp(),receivedBy:currentUser.email});
       });
       alert("تم اعتماد الاستلام وزيادة الرصيد.");
       await renderInventory();
@@ -691,7 +712,6 @@ function openStockIssueForm(items) {
     const amount=numberValue(qty.input.value);
     if(amount<=0||!equipment.input.value||!technician.input.value.trim()||!reason.input.value.trim()){alert("أكمل المعدة والكمية واسم الفني وسبب الصرف.");return;}
     try{
-      const ref=doc(collection(db,"stockIssueRequests"));
       const itemData=items.find(x=>x.id===item.input.value);
       await addDoc(collection(db,"stockIssueRequests"),{
         itemId:item.input.value,partName:inventoryItemName(itemData),partNumber:itemData.partNumber||"",
