@@ -1,5 +1,6 @@
 
 name: Build Aljazeera Android APK
+# Development and main branches are built for verification.
 
 on:
   workflow_dispatch:
