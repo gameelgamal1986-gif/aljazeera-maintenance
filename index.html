@@ -1,173 +1,117 @@
-
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
-  <title>الجزيرة | إدارة الصيانة</title>
-
+  <meta name="theme-color" content="#102c46">
+  <meta name="description" content="نظام إدارة الصيانة والمعدات - شركة الجزيرة للموارد البحرية">
+  <title>الجزيرة | نظام إدارة الصيانة</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #f1f5f9;
-      color: #172033;
+    :root {
+      color-scheme: light;
+      --navy:#102c46; --navy2:#183d5b; --teal:#087e83; --teal2:#0b9694;
+      --gold:#d6ad61; --ink:#1c2b3a; --muted:#718096; --line:#e5ebf1;
+      --paper:#f3f6fa; --white:#fff; --shadow:0 12px 34px rgba(16,44,70,.07);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
     }
-    header {
-      background: #0f766e;
-      color: white;
-      padding: 18px 16px;
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);min-height:100vh}
+    button,input,select,textarea{font:inherit}
+    button{cursor:pointer}
+    .app-shell{min-height:100vh}
+    .topbar{height:76px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 26px;box-shadow:0 5px 22px #102c4622}
+    .brand{display:flex;align-items:center;gap:12px;min-width:0}
+    .brand-mark{width:48px;height:48px;flex:none}
+    .brand-copy{min-width:0}
+    .brand-copy strong{display:block;font-size:20px;letter-spacing:.2px}
+    .brand-copy span{display:block;color:#c7d6e2;font-size:11px;margin-top:4px}
+    .top-meta{display:flex;align-items:center;gap:10px;color:#d7e4ec;font-size:12px}
+    .secure-pill{border:1px solid #ffffff35;border-radius:30px;padding:8px 12px}
+    .layout{display:grid;grid-template-columns:252px minmax(0,1fr);gap:22px;max-width:1500px;margin:0 auto;padding:22px}
+    .sidebar{background:var(--navy);color:#d7e4ec;border-radius:20px;padding:18px 13px;align-self:start;min-height:calc(100vh - 120px);box-shadow:var(--shadow)}
+    .side-caption{font-size:10px;color:#89a5b8;padding:8px 13px 13px;letter-spacing:1px}
+    .tabs{display:flex;flex-direction:column;gap:7px}
+    .tabs button{width:100%;margin:0;border:0;background:transparent;color:#d7e4ec;text-align:right;padding:13px 14px;border-radius:12px;font-size:14px;min-height:46px;transition:.18s}
+    .tabs button:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#6e91a8;margin-left:12px;vertical-align:middle}
+    .tabs button:hover,.tabs button:focus-visible{background:#ffffff13;outline:none}
+    .tabs button:first-child{background:#087e8340;color:#fff;border:1px solid #28aaa366}
+    .sidebar-foot{border-top:1px solid #ffffff20;margin-top:24px;padding:17px 12px 5px;color:#9db4c4;font-size:11px;line-height:1.8}
+    .main-area{min-width:0}
+    .welcome-strip{background:linear-gradient(115deg,var(--navy),var(--navy2) 65%,#176a70);color:#fff;border-radius:20px;padding:23px 25px;margin-bottom:17px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+    .welcome-strip:after{content:"";position:absolute;width:230px;height:230px;border:1px solid #ffffff18;border-radius:50%;left:-60px;top:-125px;box-shadow:0 0 0 24px #ffffff08,0 0 0 48px #ffffff06}
+    .welcome-strip h1{font-size:21px;margin:0 0 7px;position:relative;z-index:1}
+    .welcome-strip p{margin:0;color:#c8d9e4;font-size:12px;position:relative;z-index:1}
+    .welcome-row{display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;z-index:1}
+    .welcome-user{font-size:12px;color:#d6e5ed;text-align:left}
+    .panel,.item{background:var(--white);border:1px solid var(--line);padding:19px;border-radius:16px;margin-bottom:15px;box-shadow:var(--shadow)}
+    #status{font-size:13px;color:#496174;border-right:3px solid var(--teal);background:#fff}
+    .hidden{display:none!important}
+    .muted{color:var(--muted);font-size:12px}
+    .section-title{margin:5px 0 15px;color:var(--navy);font-size:17px}
+    .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .stat{background:linear-gradient(145deg,#fff,#f7fafc);border:1px solid var(--line);padding:16px;border-radius:14px;color:#63788a;font-size:12px;min-height:92px}
+    .stat strong{display:block;color:var(--navy);font-size:26px;margin-top:8px;font-weight:750}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .actions button{width:auto;min-width:130px}
+    input,select,textarea{width:100%;padding:12px 13px;margin:6px 0;border-radius:10px;border:1px solid #d9e2ea;background:#fff;color:var(--ink);outline:none}
+    input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px #087e8315}
+    textarea{min-height:100px;resize:vertical}
+    button{border:0;background:var(--teal);color:#fff;font-weight:650;padding:12px 16px;border-radius:10px;min-height:43px}
+    button:hover{filter:brightness(1.05)}
+    button.secondary{background:#eaf0f5;color:var(--navy)}
+    button.danger{background:#b83c43}
+    button.light{background:#eef3f7;color:#314b60}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .field-label{display:block;font-weight:650;margin-top:9px;font-size:13px;color:#334b60}
+    .item h3{margin:0 0 10px;color:var(--navy);font-size:16px}
+    .item p{line-height:1.7}
+    .badge{display:inline-block;background:#edf2f7;color:#40576b;padding:5px 9px;border-radius:30px;font-size:11px;margin:3px}
+    .badge.green{background:#e1f5eb;color:#16734a}.badge.red{background:#fde8e8;color:#a42f37}.badge.orange{background:#fff1db;color:#9a5a08}
+    .empty{text-align:center;padding:28px 10px;color:var(--muted)}
+    .divider{border:0;border-top:1px solid var(--line);margin:15px 0}
+    #connection{font-weight:650}
+    #content{min-height:250px}
+    @media(max-width:850px){
+      .layout{grid-template-columns:1fr;padding:13px;gap:12px}
+      .sidebar{min-height:0;padding:10px;border-radius:15px}
+      .side-caption,.sidebar-foot{display:none}
+      .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      .tabs button{text-align:center;padding:10px 5px;font-size:11px;min-height:43px}
+      .tabs button:before{display:none}
+      .topbar{height:66px;padding:0 14px}
+      .brand-mark{width:42px;height:42px}
+      .brand-copy strong{font-size:17px}
+      .brand-copy span{font-size:9px}
+      .secure-pill{display:none}
+      .welcome-strip{padding:19px;border-radius:16px}
+      .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .panel,.item{padding:15px;border-radius:14px}
     }
-    header h2 { margin: 0 0 6px; }
-    header small { opacity: .9; }
-    main {
-      max-width: 1000px;
-      margin: auto;
-      padding: 14px;
-    }
-    .panel, .item {
-      background: white;
-      padding: 15px;
-      border-radius: 12px;
-      margin-bottom: 13px;
-      box-shadow: 0 2px 8px #0000000d;
-    }
-    input, select, textarea, button {
-      width: 100%;
-      padding: 12px;
-      margin: 6px 0;
-      border-radius: 8px;
-      font-size: 15px;
-    }
-    input, select, textarea {
-      border: 1px solid #cbd5e1;
-      background: white;
-      color: #172033;
-    }
-    textarea { min-height: 90px; resize: vertical; }
-    button {
-      border: 0;
-      background: #0f766e;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    button.secondary { background: #334155; }
-    button.danger { background: #b91c1c; }
-    button.light { background: #e2e8f0; color: #172033; }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    .tabs {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 7px;
-      margin-bottom: 12px;
-    }
-    .tabs button { margin: 0; min-height: 45px; }
-    .hidden { display: none !important; }
-    .muted { color: #64748b; font-size: 13px; }
-    .item h3 { margin: 0 0 10px; color: #0f766e; }
-    #status { padding: 11px; margin-bottom: 12px; }
-    #connection { font-weight: bold; }
-    .section-title { margin: 8px 0 12px; color: #0f766e; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-    }
-    .stat {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      padding: 12px;
-      border-radius: 10px;
-    }
-    .stat strong { display: block; font-size: 22px; margin-top: 5px; }
-    .actions {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 7px;
-    }
-    .actions button { margin: 3px 0; }
-    .field-label {
-      display: block;
-      font-weight: bold;
-      margin-top: 9px;
-      font-size: 14px;
-    }
-    .badge {
-      display: inline-block;
-      background: #e2e8f0;
-      color: #334155;
-      padding: 4px 8px;
-      border-radius: 20px;
-      font-size: 12px;
-      margin: 3px;
-    }
-    .badge.green { background: #dcfce7; color: #166534; }
-    .badge.red { background: #fee2e2; color: #991b1b; }
-    .badge.orange { background: #ffedd5; color: #9a3412; }
-    .empty {
-      text-align: center;
-      padding: 25px 10px;
-      color: #64748b;
-    }
-    .divider { border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0; }
-    @media (min-width: 700px) {
-      .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    }
+    @media(max-width:390px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.welcome-user{display:none}}
   </style>
 </head>
-
 <body>
-  <header>
-    <h2>الجزيرة للصيانة</h2>
-    <small>نظام إدارة صيانة المعدات - شركة الجزيرة للموارد البحرية</small>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-label="شعار الجزيرة">
+        <path d="M32 3 56 12v17c0 15-9.8 25.7-24 32C17.8 54.7 8 44 8 29V12L32 3Z" fill="#fff" fill-opacity=".10" stroke="#d6ad61" stroke-width="1.8"/>
+        <path d="M13 34c7-1 11-8 18-8 7 0 10 6 20 4-4 8-11 13-19 16-8-3-15-7-19-12Z" fill="#0b9694"/>
+        <path d="M15 25c7-6 13-7 18-4 5 2 9 2 16-2" fill="none" stroke="#d6ad61" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M20 39c7-3 12-3 18-1" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="32" cy="16" r="3" fill="#d6ad61"/>
+      </svg>
+      <div class="brand-copy">
+        <strong>الجزيرة للصيانة</strong>
+        <span>ALJAZEERA · MARINE RESOURCES</span>
+      </div>
+    </div>
+    <div class="top-meta"><span class="secure-pill">نظام داخلي آمن · Internal System</span><span>الإصدار 2.0</span></div>
   </header>
 
-  <main>
-    <div id="status" class="panel">جاري تجهيز التطبيق...</div>
-
-    <!-- تسجيل الدخول -->
-    <section id="login" class="panel hidden">
-      <h3>تسجيل الدخول</h3>
-      <label class="field-label" for="email">البريد الإلكتروني</label>
-      <input id="email" type="email" placeholder="البريد الإلكتروني"
-        autocomplete="username">
-
-      <label class="field-label" for="password">كلمة المرور</label>
-      <input id="password" type="password" placeholder="كلمة المرور"
-        autocomplete="current-password">
-
-      <button id="loginBtn">تسجيل الدخول</button>
-      <p id="loginError" class="muted"></p>
-    </section>
-
-    <!-- لوحة التحكم -->
-    <section id="dashboard" class="hidden">
-      <div class="panel">
-        <strong id="welcome">مرحباً بك</strong>
-        <p class="muted" id="userRole">الصلاحية: —</p>
-        <p class="muted" id="connection">حالة الاتصال: —</p>
-        <div class="actions">
-          <button id="refreshBtn">تحديث البيانات</button>
-          <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
-        </div>
-      </div>
-
-      <!-- الإحصائيات -->
-      <section id="overview" class="panel">
-        <h3 class="section-title">ملخص الصيانة</h3>
-        <div class="grid">
-          <div class="stat">المعدات<strong id="statEquipment">—</strong></div>
-          <div class="stat">خطط الصيانة<strong id="statPlans">—</strong></div>
-          <div class="stat">المهام المفتوحة<strong id="statOpenTasks">—</strong></div>
-          <div class="stat">المهام المتأخرة<strong id="statLateTasks">—</strong></div>
-        </div>
-      </section>
-
-      <!-- أقسام التطبيق -->
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="side-caption">القائمة الرئيسية · MAIN MENU</div>
       <nav class="tabs" aria-label="أقسام التطبيق">
         <button id="equipmentTab">المعدات</button>
         <button id="plansTab">خطط الصيانة</button>
@@ -176,14 +120,58 @@
         <button id="usersTab">المستخدمون</button>
         <button id="auditTab">سجل العمليات</button>
       </nav>
+      <div class="sidebar-foot">شركة الجزيرة للموارد البحرية<br>الحديدة · اليمن<br><span>إدارة موثوقة للمعدات والصيانة</span></div>
+    </aside>
 
-      <!-- محتوى الأقسام -->
-      <div id="content" class="panel">
-        جاري تحميل البيانات...
+    <section class="main-area">
+      <div class="welcome-strip">
+        <div class="welcome-row">
+          <div>
+            <h1>مركز إدارة الصيانة</h1>
+            <p>متابعة المعدات · الصيانة الوقائية · كفاءة التشغيل</p>
+          </div>
+          <div class="welcome-user" id="connection">حالة الاتصال: —</div>
+        </div>
       </div>
+
+      <div id="status" class="panel">جاري تجهيز التطبيق...</div>
+
+      <section id="login" class="panel hidden">
+        <h3 class="section-title">تسجيل الدخول</h3>
+        <p class="muted">يرجى استخدام حساب الشركة المعتمد للوصول إلى النظام.</p>
+        <label class="field-label" for="email">البريد الإلكتروني</label>
+        <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+        <label class="field-label" for="password">كلمة المرور</label>
+        <input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+        <button id="loginBtn">تسجيل الدخول</button>
+        <p id="loginError" class="muted"></p>
+      </section>
+
+      <section id="dashboard" class="hidden">
+        <div class="panel">
+          <strong id="welcome">مرحباً بك</strong>
+          <p class="muted" id="userRole">الصلاحية: —</p>
+          <div class="actions">
+            <button id="refreshBtn">تحديث البيانات</button>
+            <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+          </div>
+        </div>
+
+        <section id="overview" class="panel">
+          <h3 class="section-title">نظرة عامة على الصيانة</h3>
+          <div class="grid">
+            <div class="stat">المعدات المسجلة<strong id="statEquipment">—</strong></div>
+            <div class="stat">خطط الصيانة<strong id="statPlans">—</strong></div>
+            <div class="stat">المهام المفتوحة<strong id="statOpenTasks">—</strong></div>
+            <div class="stat">المهام المتأخرة<strong id="statLateTasks">—</strong></div>
+          </div>
+        </section>
+
+        <div id="content" class="panel">جاري تحميل البيانات...</div>
+      </section>
     </section>
   </main>
-
-  <script type="module" src="./app.js"></script>
+</div>
+<script type="module" src="./app.js"></script>
 </body>
 </html>
