@@ -385,6 +385,7 @@ async function loadSection() {
     else if (currentSection === "audit") await renderAudit();
     else if (currentSection === "daily") await renderDailyWork();
     else if (currentSection === "inventory") await renderInventory();
+    else if (currentSection === "faults") await renderFaultLogs();
     else content.replaceChildren(make("p", "القسم غير متاح حالياً."));
 
     showStatus(
@@ -879,6 +880,129 @@ async function renderEquipmentCostReport() {
   renderRecordCards(issues,"لا توجد تفاصيل.",["partName","partNumber","quantity","unitPrice","totalCost","currency","equipmentName","technician","date"]);
   content.appendChild(button("رجوع للمخزن",renderInventory,"secondary"));
 }
+// سجل الأعطال المفاجئة
+async function renderFaultLogs() {
+  sectionHeading("سجل الأعطال المفاجئة", "Breakdown & Fault Log");
+  content.appendChild(make("p", "سجّل العطل فور حدوثه، مع المعدة والوردية والأعراض والإجراء الأولي. تبقى السجلات محفوظة للمتابعة والتقارير."));
+  content.appendChild(button("+ تسجيل عطل جديد", () => openFaultForm()));
+
+  const records = await readCollection("faultLogs");
+  const sorted = records.slice().sort((a, b) =>
+    String(b.date || "").localeCompare(String(a.date || ""))
+  );
+  content.appendChild(make("h3", "سجل البلاغات السابقة (" + sorted.length + ")"));
+  if (!sorted.length) {
+    content.appendChild(make("p", "لا توجد بلاغات أعطال مسجلة بعد.", "empty"));
+    return;
+  }
+
+  sorted.forEach(record => {
+    const card = make("article", "", "item");
+    card.append(
+      make("h3", record.equipmentName || record.equipmentId || "عطل غير محدد"),
+      make("p", "تاريخ البلاغ: " + valueText(record.date) + " | الوردية: " + valueText(record.shift)),
+      make("p", "درجة الخطورة: " + valueText(record.severity) + " | الحالة: " + valueText(record.status)),
+      make("p", "وصف العطل: " + valueText(record.faultDescription)),
+      make("p", "الأعراض والملاحظات: " + valueText(record.observedSymptoms)),
+      make("p", "الإجراء الأولي: " + valueText(record.immediateAction)),
+      make("p", "المبلّغ: " + valueText(record.reportedBy))
+    );
+    if (record.status !== "closed") {
+      card.appendChild(button("تحديث الحالة إلى قيد الإصلاح", async () => {
+        try {
+          await updateDoc(doc(db, "faultLogs", record.id), {
+            status: "in_progress", updatedAt: serverTimestamp(),
+            updatedBy: currentUser.email
+          });
+          await renderFaultLogs();
+        } catch (error) {
+          alert("تعذر تحديث حالة العطل: " + error.message);
+        }
+      }, "secondary"));
+      card.appendChild(button("إغلاق البلاغ", async () => {
+        if (!confirm("تأكيد إغلاق بلاغ العطل بعد المعالجة؟")) return;
+        try {
+          await updateDoc(doc(db, "faultLogs", record.id), {
+            status: "closed", closedAt: serverTimestamp(),
+            closedBy: currentUser.email, updatedAt: serverTimestamp()
+          });
+          await renderFaultLogs();
+        } catch (error) {
+          alert("تعذر إغلاق البلاغ: " + error.message);
+        }
+      }));
+    }
+    if (isInventoryAdmin()) {
+      card.appendChild(button("حذف البلاغ", async () => {
+        if (!confirm("هل تريد حذف بلاغ العطل نهائياً؟")) return;
+        try {
+          await deleteDoc(doc(db, "faultLogs", record.id));
+          await renderFaultLogs();
+        } catch (error) {
+          alert("تعذر حذف البلاغ: " + error.message);
+        }
+      }, "danger"));
+    }
+    content.appendChild(card);
+  });
+}
+
+function openFaultForm() {
+  content.replaceChildren(make("h3", "تسجيل عطل مفاجئ"));
+  const options = equipmentRecords
+    .filter(item => !isHiddenEquipment(item))
+    .map(item => ({ value: item.id, label: getEquipmentName(item) }));
+  const equipment = selectField("المعدة المتأثرة", options);
+  const date = field("تاريخ البلاغ", new Date().toLocaleDateString("en-CA"), "date");
+  const shift = selectField("الوردية", [
+    {value:"shift1",label:"الأولى"},
+    {value:"shift2",label:"الثانية"},
+    {value:"shift3",label:"الثالثة"},
+    {value:"unspecified",label:"غير محددة"}
+  ], "unspecified");
+  const severity = selectField("درجة الخطورة", [
+    {value:"low",label:"منخفضة"},
+    {value:"medium",label:"متوسطة"},
+    {value:"high",label:"عالية"},
+    {value:"critical",label:"حرجة"}
+  ], "medium");
+  const reporter = field("اسم المبلّغ / الفني", currentUser?.email || "");
+  const description = field("وصف العطل", "");
+  const symptoms = field("الأعراض والقراءات الملحوظة", "");
+  const action = field("الإجراء الأولي المتخذ", "");
+  [equipment, date, shift, severity, reporter, description, symptoms, action]
+    .forEach(item => content.appendChild(item.wrapper));
+
+  content.appendChild(button("حفظ بلاغ العطل", async () => {
+    const selected = equipmentRecords.find(item => item.id === equipment.input.value);
+    if (!selected || !date.input.value || !reporter.input.value.trim() || !description.input.value.trim()) {
+      alert("اختر المعدة وأدخل التاريخ واسم المبلّغ ووصف العطل.");
+      return;
+    }
+    try {
+      await addDoc(collection(db, "faultLogs"), {
+        equipmentId: selected.id,
+        equipmentName: getEquipmentName(selected),
+        date: date.input.value,
+        shift: shift.input.value,
+        severity: severity.input.value,
+        reportedBy: reporter.input.value.trim(),
+        faultDescription: description.input.value.trim(),
+        observedSymptoms: symptoms.input.value.trim(),
+        immediateAction: action.input.value.trim(),
+        status: "open",
+        createdBy: currentUser.email,
+        createdAt: serverTimestamp()
+      });
+      alert("تم حفظ بلاغ العطل.");
+      await renderFaultLogs();
+    } catch (error) {
+      alert("تعذر حفظ البلاغ. قد تكون صلاحيات قاعدة البيانات لا تسمح بإنشاء مجموعة faultLogs: " + error.message);
+    }
+  }));
+  content.appendChild(button("إلغاء والعودة للسجل", renderFaultLogs, "secondary"));
+}
+
 // عرض المعدات
 function renderEquipment() {
   content.replaceChildren();
@@ -1380,7 +1504,8 @@ async function removePlan(plan) {
   ["usersTab", "users"],
   ["auditTab", "audit"],
   ["dailyTab", "daily"],
-  ["inventoryTab", "inventory"]
+  ["inventoryTab", "inventory"],
+  ["faultTab", "faults"]
 ].forEach(([id, section]) => {
   const tab = $(id);
   if (tab) tab.addEventListener("click", async () => {
