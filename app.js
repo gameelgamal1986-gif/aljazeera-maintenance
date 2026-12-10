@@ -23,6 +23,7 @@ import {
   serverTimestamp,
   runTransaction,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc
 } from "firebase/firestore";
@@ -633,7 +634,7 @@ function openDailyLogForm(formType,existing=null){
    if(dup){alert("هذه الوردية مسجلة مسبقاً لهذا النموذج في هذا التاريخ.");return;}
    const vals=dailyRead(paper),payload={formType,date:d,shift:sh,operator:name,values:vals,maintenanceRemark:vals.remark||"",operatorSignature:vals.signature||"",updatedBy:currentUser.email,updatedAt:serverTimestamp()};
    if(existing)await updateDoc(doc(db,"dailyWorkLogs",existing.id),payload);
-   else await runTransaction(db,async tx=>{const id="DAILY-"+formType+"-"+d+"-"+sh,ref=doc(db,"dailyWorkLogs",id),snap=await tx.get(ref);if(snap.exists())throw Error("هذه الوردية مسجلة مسبقاً.");tx.set(ref,{...payload,createdBy:currentUser.email,createdAt:serverTimestamp()});});
+   else {const id="DAILY-"+formType+"-"+d+"-"+sh,ref=doc(db,"dailyWorkLogs",id);let snap=null;try{snap=await getDoc(ref);}catch{try{snap=await getDocFromCache(ref);}catch{}}if(snap?.exists())throw Error("هذه الوردية مسجلة مسبقاً.");await setDoc(ref,{...payload,createdBy:currentUser.email,createdAt:serverTimestamp()});}
    alert("تم حفظ سجل الوردية.");await renderDailyWork();
   }catch(e){alert("تعذر الحفظ: "+e.message);}
  }));
