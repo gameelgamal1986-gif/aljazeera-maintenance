@@ -467,7 +467,8 @@ function renderReports() {
     stats.appendChild(box);
   });
   content.appendChild(stats);
-  content.appendChild(make("p", "هذه إحصائيات السجلات المتاحة حالياً. ستظهر تقارير الإنجاز والتكاليف بعد ربط سجلات التنفيذ وحركات المخزون المعتمدة."));
+  content.appendChild(make("p", "ملخص المعدات والخطط المسجلة. تقارير التكلفة التفصيلية تعتمد على حركات الصرف المعتمدة فقط."));
+  content.appendChild(button("تقرير تكلفة قطع الغيار لكل معدة", renderEquipmentCostReport));
   content.appendChild(button("تحديث التقرير", loadSection));
 }
 
@@ -848,7 +849,13 @@ async function renderEquipmentCostReport() {
   });
   const rows=[...totals.entries()].sort((a,b)=>b[1].cost-a[1].cost);
   const all=issues.reduce((sum,m)=>sum+numberValue(m.totalCost),0);
+  const now=new Date(), monthKey=now.toISOString().slice(0,7), yearKey=String(now.getFullYear());
+  const monthly=issues.filter(m=>String(m.date||"").startsWith(monthKey));
+  const yearly=issues.filter(m=>String(m.date||"").startsWith(yearKey));
+  const sumCost=list=>list.reduce((sum,m)=>sum+numberValue(m.totalCost),0);
   content.appendChild(make("p","إجمالي تكلفة الصرف المسجل: "+all.toFixed(2)));
+  content.appendChild(make("p","تكلفة الشهر الحالي ("+monthKey+"): "+sumCost(monthly).toFixed(2)));
+  content.appendChild(make("p","تكلفة السنة الحالية ("+yearKey+"): "+sumCost(yearly).toFixed(2)));
   content.appendChild(make("p","عدد عمليات الصرف المعتمدة: "+issues.length));
   if(!rows.length){content.appendChild(make("p","لا توجد عمليات صرف معتمدة بعد.","empty"));return;}
   rows.forEach(([id,row])=>{
