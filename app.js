@@ -612,7 +612,8 @@ function openDailyLogForm(formType,existing=null){
  const sig=dailyField("Operator Signature — توقيع المشغل",old.operatorSignature||"","signature");paper.append(sig.wrap);
  const actions=dailyEl("div","","daily-actions");
  actions.append(button(existing?"حفظ التعديلات":"حفظ سجل الوردية",async()=>{
-  const d=date.input.value,sh=shift.input.value,name=op.input.value.trim();if(!d||!name){alert("أدخل التاريخ واسم المشغل.");return;}\n  if(!admin&&(d!==today||sh!==currentShift)){alert("المشغل يسجل ورديته الحالية فقط وفي تاريخ اليوم.");return;}
+  const d=date.input.value,sh=shift.input.value,name=op.input.value.trim();if(!d||!name){alert("أدخل التاريخ واسم المشغل.");return;}
+  if(!admin&&(d!==today||sh!==currentShift)){alert("المشغل يسجل ورديته الحالية فقط وفي تاريخ اليوم.");return;}
   if(!admin&&currentProfile?.role==="operator"&&name!==(currentProfile?.displayName||currentProfile?.username||currentUser?.email)){alert("المشغل يسجل ورديته باسمه فقط.");return;}
   try{
    const all=await readCollection("dailyWorkLogs"),dup=all.find(x=>x.formType===formType&&x.date===d&&x.shift===sh&&x.id!==existing?.id);
