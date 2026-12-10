@@ -501,11 +501,8 @@ function openDailyLogForm(formType) {
     if (!date.input.value || !operator.input.value.trim()) {
       alert("أدخل التاريخ واسم المشغل أولاً."); return;
     }
-    if (!navigator.onLine) {
-      alert("الحفظ السحابي غير متاح حالياً. لم يتم تأكيد حفظ هذا السجل؛ أعد المحاولة عند توفر الإنترنت.");
-      return;
-    }
     try {
+      // Firestore persistentLocalCache queues this write offline and syncs it when online.
       const { addDoc } = await import("firebase/firestore");
       await addDoc(collection(db, "dailyWorkLogs"), {
         formType, date: date.input.value, shift: shift.input.value,
@@ -1031,7 +1028,9 @@ async function removePlan(plan) {
   ["tasksTab", "tasks"],
   ["reportsTab", "reports"],
   ["usersTab", "users"],
-  ["auditTab", "audit"]
+  ["auditTab", "audit"],
+  ["dailyTab", "daily"],
+  ["inventoryTab", "inventory"]
 ].forEach(([id, section]) => {
   const tab = $(id);
   if (tab) tab.addEventListener("click", async () => {
