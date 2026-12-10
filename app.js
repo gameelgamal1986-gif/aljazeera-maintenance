@@ -553,7 +553,7 @@ function openDailyLogForm(formType,existing=null){
  if(existing&&!admin){alert("المشغل لا يستطيع تعديل السجلات.");return;}
  content.replaceChildren();const paper=dailyEl("div","","daily-paper");
  paper.appendChild(dailyBrand(isFreezer?"TSMC 108E RECIPROCATING COMPRESSOR":"سجل محطة التبريد"));
- const old=existing||{},values=old.values||{},hdr=dailyEl("div","","daily-grid");
+ const old=existing||{},values=old.values||old.readings||{},hdr=dailyEl("div","","daily-grid");
  const date=dailyField("Date — التاريخ",old.date||new Date().toLocaleDateString("en-CA"),"date","date",!!existing&&!admin);
  const shift=dailySelect("Shift No. — رقم الوردية",DAILY_SHIFT_OPTIONS,old.shift||"shift1","shift");
  const op=dailyField("Operator Name — اسم المشغل",old.operator||currentProfile?.displayName||currentProfile?.username||currentUser?.email||"","operator","text",!!existing&&!admin);
