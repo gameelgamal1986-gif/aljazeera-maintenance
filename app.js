@@ -20,7 +20,9 @@ import {
   getDoc,
   getDocFromCache,
   writeBatch,
-  serverTimestamp
+  serverTimestamp,
+  runTransaction,
+  addDoc
 } from "firebase/firestore";
 
 // إعدادات Firebase
@@ -61,6 +63,7 @@ let currentSection = "equipment";
 let equipmentRecords = [];
 let planRecords = [];
 let currentUser = null;
+let currentProfile = null;
 let editingPlan = null;
 
 // سجلات المجمدة رقم 1 A وB المخفية مؤقتاً
@@ -288,6 +291,7 @@ onAuthStateChanged(auth, async user => {
     }
 
     const profile = profileSnap.data();
+    currentProfile = profile;
 
     if (
       profile.status !== "active" ||
@@ -528,16 +532,243 @@ function openDailyLogForm(formType) {
   content.appendChild(button("رجوع", renderDailyWork, "secondary"));
 }
 
+function isInventoryAdmin() {
+  const p = currentProfile || {};
+  return p.role === "admin" || p.isDelegatedAdmin === true ||
+    p.delegatedAdmin === true || p.permissions?.allAdmin === true ||
+    p.permissions?.inventoryManage === true;
+}
+
+function isStoreApprover() {
+  const p = currentProfile || {};
+  return isInventoryAdmin() || p.role === "storekeeper" ||
+    p.role === "warehouse_manager" || p.permissions?.approveStockIssues === true;
+}
+
+function numberValue(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function inventoryItemName(item) {
+  return item.itemName || item.name || item.partName || item.partNumber || item.id;
+}
+
 async function renderInventory() {
   sectionHeading("مخزن قطع الغيار", "Spare Parts Inventory");
-  const items = await readCollection("inventoryItems");
-  const movements = await readCollection("inventoryMovements");
-  content.appendChild(make("p", "الأصناف: " + items.length + " | حركات المخزون: " + movements.length));
-  content.appendChild(make("p", "هذه شاشة عرض أولية للسجلات الحالية. لن يتم إنشاء أرصدة أو حركات افتراضية أو خصم أي كمية قبل اعتماد نموذج المخزون والتحقق من بيانات الأصناف."));
-  content.appendChild(make("h3", "الأصناف"));
-  renderRecordCards(items, "لا توجد أصناف في مجموعة inventoryItems حالياً.", ["itemName", "partNumber", "quantity", "unitPrice", "reorderLevel"]);
-  content.appendChild(make("h3", "حركات المخزون"));
-  renderRecordCards(movements, "لا توجد حركات في مجموعة inventoryMovements حالياً.", ["type", "partName", "quantity", "equipmentId", "date", "unitPrice", "totalCost"]);
+  const [items, movements, requests] = await Promise.all([
+    readCollection("inventoryItems"),
+    readCollection("inventoryMovements"),
+    readCollection("purchaseRequests")
+  ]);
+  const pending = requests.filter(r => ["pending_review", "pending"].includes(r.status));
+  const totalValue = items.reduce((sum, item) =>
+    sum + numberValue(item.quantity ?? item.currentStock) * numberValue(item.unitPrice), 0);
+  const stats = make("div", "", "grid");
+  [["عدد الأصناف", items.length], ["حركات المخزون", movements.length],
+   ["طلبات شراء معلقة", pending.length], ["قيمة المخزون", totalValue.toFixed(2)]]
+    .forEach(([label, value]) => {
+      const box = make("div", "", "stat");
+      box.append(make("span", label), make("strong", String(value)));
+      stats.appendChild(box);
+    });
+  content.appendChild(stats);
+
+  if (isInventoryAdmin()) {
+    content.appendChild(button("+ إضافة صنف جديد", openInventoryItemForm));
+  }
+  content.appendChild(button("استلام مشتريات / توريد", () => openStockReceiptForm(items)));
+  content.appendChild(button("طلب صرف قطعة", () => openStockIssueForm(items)));
+  content.appendChild(button("تقرير تكلفة المعدات", renderEquipmentCostReport, "secondary"));
+
+  content.appendChild(make("h3", "الأصناف والأرصدة"));
+  if (!items.length) content.appendChild(make("p", "لا توجد أصناف مسجلة بعد.", "empty"));
+  items.forEach(item => {
+    const qty = numberValue(item.quantity ?? item.currentStock);
+    const threshold = numberValue(item.reorderLevel ?? 2) || 2;
+    const card = make("article", "", "item");
+    card.append(make("h3", inventoryItemName(item)));
+    card.append(make("p", "رقم القطعة: " + (item.partNumber || item.itemCode || "—")));
+    card.append(make("p", "الرصيد الحالي: " + qty + " | حد إعادة الطلب: " + threshold));
+    card.append(make("p", "سعر الوحدة: " + numberValue(item.unitPrice).toFixed(2) + " " + (item.currency || "USD")));
+    if (qty <= threshold) {
+      const alert = make("p", "تنبيه: وصل الصنف إلى حد إعادة الطلب أو أقل.");
+      alert.style.color = "#b91c1c";
+      card.appendChild(alert);
+    }
+    content.appendChild(card);
+  });
+
+  content.appendChild(make("h3", "طلبات الشراء"));
+  if (!requests.length) content.appendChild(make("p", "لا توجد طلبات شراء.", "empty"));
+  requests.forEach(req => {
+    const card = make("article", "", "item");
+    card.append(make("h3", req.partName || req.itemId || "طلب شراء"));
+    card.append(make("p", "الكمية المطلوبة: " + valueText(req.requestedQuantity)));
+    card.append(make("p", "الرصيد عند الطلب: " + valueText(req.stockAtRequest)));
+    card.append(make("p", "الحالة: " + valueText(req.status)));
+    if (isStoreApprover() && ["pending_review", "pending"].includes(req.status)) {
+      card.appendChild(button("اعتماد طلب الشراء", () => approvePurchaseRequest(req)));
+    }
+    content.appendChild(card);
+  });
+
+  content.appendChild(make("h3", "آخر حركات المخزون"));
+  renderRecordCards(movements.slice().sort((a,b) =>
+    String(b.createdAt?.seconds || b.date || "").localeCompare(String(a.createdAt?.seconds || a.date || ""))
+  ).slice(0, 30), "لا توجد حركات مخزون مسجلة.", ["type", "partName", "quantity", "equipmentName", "technician", "totalCost", "date"]);
+}
+
+function openInventoryItemForm() {
+  if (!isInventoryAdmin()) { alert("هذه الصلاحية متاحة لمدير النظام أو المفوض بصلاحية إدارة المخزون."); return; }
+  content.replaceChildren(make("h3", "إضافة صنف إلى المخزن المركزي"));
+  const name = field("اسم القطعة");
+  const part = field("رقم القطعة");
+  const qty = field("الرصيد الافتتاحي", "0", "number");
+  const price = field("سعر الوحدة", "0", "number");
+  const currency = selectField("العملة", [{value:"USD",label:"دولار أمريكي USD"},{value:"YER",label:"ريال يمني YER"}], "USD");
+  const reorder = field("حد إعادة الطلب", "2", "number");
+  const supplier = field("المورد");
+  [name,part,qty,price,currency,reorder,supplier].forEach(x=>content.appendChild(x.wrapper));
+  content.appendChild(button("حفظ الصنف", async () => {
+    if (!name.input.value.trim() || !part.input.value.trim()) { alert("اسم القطعة ورقمها مطلوبان."); return; }
+    const q=numberValue(qty.input.value), p=numberValue(price.input.value), level=numberValue(reorder.input.value);
+    if (q<0 || p<0 || level<0) { alert("لا تقبل القيم السالبة."); return; }
+    try {
+      const ref=doc(collection(db,"inventoryItems"));
+      const moveRef=doc(collection(db,"inventoryMovements"));
+      await runTransaction(db, async tx => {
+        tx.set(ref,{itemName:name.input.value.trim(),partNumber:part.input.value.trim(),quantity:q,unitPrice:p,currency:currency.input.value,reorderLevel:level,supplier:supplier.input.value.trim(),createdAt:serverTimestamp(),createdBy:currentUser.email});
+        if(q>0) tx.set(moveRef,{type:"opening_balance",itemId:ref.id,partName:name.input.value.trim(),partNumber:part.input.value.trim(),quantity:q,unitPrice:p,totalCost:q*p,currency:currency.input.value,date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),createdBy:currentUser.email});
+      });
+      alert("تمت إضافة الصنف وحفظ رصيده الافتتاحي.");
+      await renderInventory();
+    } catch(e) { alert("تعذر حفظ الصنف: "+e.message); }
+  }));
+  content.appendChild(button("رجوع للمخزن", renderInventory, "secondary"));
+}
+
+function openStockReceiptForm(items) {
+  if (!isStoreApprover()) { alert("لا تملك صلاحية تسجيل استلام المخزون."); return; }
+  content.replaceChildren(make("h3","استلام قطع الغيار"));
+  if(!items.length){content.appendChild(make("p","أضف الأصناف أولاً.","empty"));return;}
+  const item=selectField("الصنف",items.map(x=>({value:x.id,label:inventoryItemName(x)+" ("+(x.partNumber||x.id)+")"})));
+  const qty=field("الكمية المستلمة","1","number");
+  const price=field("سعر الوحدة وقت الاستلام","0","number");
+  const refNo=field("رقم فاتورة / سند الاستلام");
+  const note=field("ملاحظات");
+  [item,qty,price,refNo,note].forEach(x=>content.appendChild(x.wrapper));
+  content.appendChild(button("تأكيد الاستلام وإضافة الرصيد",async()=>{
+    const amount=numberValue(qty.input.value),unit=numberValue(price.input.value);
+    if(amount<=0||unit<0){alert("أدخل كمية موجبة وسعراً صحيحاً.");return;}
+    const itemRef=doc(db,"inventoryItems",item.input.value), moveRef=doc(collection(db,"inventoryMovements"));
+    try{
+      await runTransaction(db,async tx=>{
+        const snap=await tx.get(itemRef); if(!snap.exists()) throw new Error("الصنف غير موجود.");
+        const data=snap.data(), old=numberValue(data.quantity??data.currentStock);
+        tx.update(itemRef,{quantity:old+amount,unitPrice:unit,updatedAt:serverTimestamp()});
+        tx.set(moveRef,{type:"receipt",itemId:itemRef.id,partName:inventoryItemName({id:itemRef.id,...data}),partNumber:data.partNumber||"",quantity:amount,unitPrice:unit,totalCost:amount*unit,currency:data.currency||"USD",reference:refNo.input.value.trim(),note:note.input.value.trim(),date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),createdBy:currentUser.email});
+      });
+      alert("تم اعتماد الاستلام وزيادة الرصيد.");
+      await renderInventory();
+    }catch(e){alert("تعذر تسجيل الاستلام: "+e.message);}
+  }));
+  content.appendChild(button("رجوع",renderInventory,"secondary"));
+}
+
+function openStockIssueForm(items) {
+  content.replaceChildren(make("h3","طلب صرف قطع غيار"));
+  if(!items.length){content.appendChild(make("p","لا توجد أصناف للصرف.","empty"));return;}
+  const item=selectField("القطعة",items.map(x=>({value:x.id,label:inventoryItemName(x)+" ("+(x.partNumber||x.id)+")"})));
+  const equipment=selectField("المعدة المستفيدة",equipmentRecords.filter(x=>!isHiddenEquipment(x)).map(x=>({value:x.id,label:getEquipmentName(x)})));
+  const qty=field("الكمية المطلوبة","1","number");
+  const technician=field("اسم الفني");
+  const reason=field("سبب الصرف");
+  const shift=selectField("الوردية",[{value:"shift1",label:"الأولى"},{value:"shift2",label:"الثانية"},{value:"shift3",label:"الثالثة"}]);
+  [item,equipment,qty,technician,reason,shift].forEach(x=>content.appendChild(x.wrapper));
+  content.appendChild(make("p","سيتم تسجيل طلب الصرف أولاً. لا يُخصم الرصيد إلا بعد اعتماد أمين المخزن."));
+  content.appendChild(button("إرسال طلب الصرف",async()=>{
+    const amount=numberValue(qty.input.value);
+    if(amount<=0||!equipment.input.value||!technician.input.value.trim()||!reason.input.value.trim()){alert("أكمل المعدة والكمية واسم الفني وسبب الصرف.");return;}
+    try{
+      const ref=doc(collection(db,"stockIssueRequests"));
+      const itemData=items.find(x=>x.id===item.input.value);
+      await addDoc(collection(db,"stockIssueRequests"),{
+        itemId:item.input.value,partName:inventoryItemName(itemData),partNumber:itemData.partNumber||"",
+        requestedQuantity:amount,equipmentId:equipment.input.value,equipmentName:getEquipmentName(equipmentRecords.find(x=>x.id===equipment.input.value)),
+        technician:technician.input.value.trim(),reason:reason.input.value.trim(),shift:shift.input.value,
+        status:"pending_approval",requestedBy:currentUser.email,createdAt:serverTimestamp(),date:new Date().toISOString().slice(0,10)
+      });
+      alert("تم إرسال طلب الصرف للاعتماد. لم يتم خصم الرصيد.");
+      await renderInventory();
+    }catch(e){alert("تعذر إرسال الطلب: "+e.message);}
+  }));
+  content.appendChild(button("رجوع",renderInventory,"secondary"));
+}
+
+async function approveStockIssue(req) {
+  if(!isStoreApprover()){alert("ليس لديك صلاحية اعتماد الصرف.");return;}
+  if(!confirm("اعتماد صرف "+req.requestedQuantity+" من "+req.partName+"؟ سيتم خصم الرصيد وتسجيل التكلفة."))return;
+  const itemRef=doc(db,"inventoryItems",req.itemId), requestRef=doc(db,"stockIssueRequests",req.id);
+  const moveRef=doc(collection(db,"inventoryMovements"));
+  const reorderRef=doc(db,"purchaseRequests","REORDER-"+req.itemId);
+  try{
+    await runTransaction(db,async tx=>{
+      const [itemSnap,requestSnap,reorderSnap]=await Promise.all([tx.get(itemRef),tx.get(requestRef),tx.get(reorderRef)]);
+      if(!itemSnap.exists()||!requestSnap.exists())throw new Error("الصنف أو طلب الصرف غير موجود.");
+      if(requestSnap.data().status!=="pending_approval")throw new Error("تمت معالجة هذا الطلب مسبقاً.");
+      const data=itemSnap.data(),stock=numberValue(data.quantity??data.currentStock),amount=numberValue(req.requestedQuantity);
+      if(amount<=0||stock<amount)throw new Error("الرصيد الحالي غير كافٍ. الرصيد: "+stock);
+      const price=numberValue(data.unitPrice),remaining=stock-amount;
+      tx.update(itemRef,{quantity:remaining,updatedAt:serverTimestamp()});
+      tx.update(requestRef,{status:"approved",approvedBy:currentUser.email,approvedAt:serverTimestamp(),unitPriceAtIssue:price,totalCost:amount*price,currency:data.currency||"USD"});
+      tx.set(moveRef,{type:"issue",itemId:req.itemId,partName:inventoryItemName({id:req.itemId,...data}),partNumber:data.partNumber||"",quantity:amount,unitPrice:price,totalCost:amount*price,currency:data.currency||"USD",equipmentId:req.equipmentId,equipmentName:req.equipmentName,technician:req.technician,reason:req.reason,shift:req.shift,requestId:req.id,date:new Date().toISOString().slice(0,10),createdAt:serverTimestamp(),approvedBy:currentUser.email});
+      const threshold=numberValue(data.reorderLevel??2);
+      if(remaining<=threshold && (!reorderSnap.exists() || !["pending_review","pending","approved"].includes(reorderSnap.data().status))){
+        tx.set(reorderRef,{itemId:req.itemId,partName:inventoryItemName({id:req.itemId,...data}),partNumber:data.partNumber||"",stockAtRequest:remaining,reorderLevel:threshold,requestedQuantity:numberValue(data.reorderQuantity)||Math.max(5,threshold*2-remaining),status:"pending_review",reason:"وصل الرصيد إلى حد إعادة الطلب بعد اعتماد الصرف",createdAt:serverTimestamp(),createdBy:"automatic"});
+      }
+    });
+    alert("تم اعتماد الصرف وخصم الرصيد وتسجيل التكلفة.");
+    await renderInventory();
+  }catch(e){alert("لم يتم اعتماد الصرف: "+e.message);}
+}
+
+async function approvePurchaseRequest(req) {
+  if(!isStoreApprover()){alert("ليس لديك صلاحية اعتماد طلب الشراء.");return;}
+  if(!confirm("اعتماد طلب شراء "+req.partName+"؟"))return;
+  try{
+    await runTransaction(db,async tx=>{
+      const ref=doc(db,"purchaseRequests",req.id),snap=await tx.get(ref);
+      if(!snap.exists()||!["pending_review","pending"].includes(snap.data().status))throw new Error("الطلب لم يعد بانتظار المراجعة.");
+      tx.update(ref,{status:"approved",approvedBy:currentUser.email,approvedAt:serverTimestamp()});
+    });
+    await renderInventory();
+  }catch(e){alert("تعذر اعتماد الطلب: "+e.message);}
+}
+
+async function renderEquipmentCostReport() {
+  sectionHeading("تكلفة قطع الغيار لكل معدة","Equipment Spare Parts Cost");
+  const movements=await readCollection("inventoryMovements");
+  const issues=movements.filter(m=>m.type==="issue");
+  const totals=new Map();
+  issues.forEach(m=>{
+    const key=m.equipmentId||"غير محددة";
+    const row=totals.get(key)||{name:m.equipmentName||key,cost:0,count:0,qty:0};
+    row.cost+=numberValue(m.totalCost);row.count++;row.qty+=numberValue(m.quantity);totals.set(key,row);
+  });
+  const rows=[...totals.entries()].sort((a,b)=>b[1].cost-a[1].cost);
+  const all=issues.reduce((sum,m)=>sum+numberValue(m.totalCost),0);
+  content.appendChild(make("p","إجمالي تكلفة الصرف المسجل: "+all.toFixed(2)));
+  content.appendChild(make("p","عدد عمليات الصرف المعتمدة: "+issues.length));
+  if(!rows.length){content.appendChild(make("p","لا توجد عمليات صرف معتمدة بعد.","empty"));return;}
+  rows.forEach(([id,row])=>{
+    const card=make("article","","item");
+    card.append(make("h3",row.name),make("p","رقم المعدة: "+id),make("p","إجمالي التكلفة: "+row.cost.toFixed(2)),make("p","الكمية المصروفة: "+row.qty+" | عدد العمليات: "+row.count));
+    content.appendChild(card);
+  });
+  content.appendChild(make("h3","تفاصيل الصرف"));
+  renderRecordCards(issues,"لا توجد تفاصيل.",["partName","partNumber","quantity","unitPrice","totalCost","equipmentName","technician","date"]);
+  content.appendChild(button("رجوع للمخزن",renderInventory,"secondary"));
 }
 
 // عرض المعدات
